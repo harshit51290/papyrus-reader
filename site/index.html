@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Papyrus Reader — an offline-first PDF reader with local read-aloud, annotations and a private issue report. Your documents stay on your device."
+    />
+    <meta name="theme-color" content="#f7f4ed" />
+    <title>Papyrus Reader — your PDFs, your device</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="wrap nav">
+      <a class="brand" href="#top" aria-label="Papyrus Reader home">
+        <span class="mark" aria-hidden="true">P</span>
+        <span>Papyrus Reader</span>
+      </a>
+      <nav aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#start">Get started</a>
+        <a href="#privacy">Privacy</a>
+        <a href="https://github.com/harshit5129/papyrus-reader">Source</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="wrap hero">
+        <p class="eyebrow">Offline first · Open source</p>
+        <h1>Read your PDFs your way.<br /><em>Everything stays on your device.</em></h1>
+        <p class="lede">
+          Papyrus Reader is a calm, fast PDF reader with local read-aloud, highlights, notes, a
+          dictionary and study tools. No account, no cloud, no telemetry.
+        </p>
+        <div class="actions">
+          <a class="primary" href="#start">Get started</a>
+          <a class="secondary" href="https://github.com/harshit5129/papyrus-reader"
+            >View on GitHub</a
+          >
+        </div>
+        <p class="hint">Windows today · phone-ready layout · Linux and macOS from source</p>
+      </section>
+
+      <section id="features" class="wrap features" aria-labelledby="features-title">
+        <h2 id="features-title">Made for long reading</h2>
+        <div class="grid">
+          <article>
+            <h3>Listen locally</h3>
+            <p>
+              Paradee 8M speaks four voices on your machine; Kokoro 82M is the fallback. No service
+              call, no per-page fee.
+            </p>
+          </article>
+          <article>
+            <h3>Mark up the page</h3>
+            <p>
+              Highlight, underline, strike through and sketch. Notes stay linked to the exact glyphs
+              they describe.
+            </p>
+          </article>
+          <article>
+            <h3>Find it again</h3>
+            <p>
+              Full-text search across your library, with phrase, field and proximity queries, plus
+              saved searches.
+            </p>
+          </article>
+          <article>
+            <h3>Study as you read</h3>
+            <p>
+              Built-in dictionary, saved words, spaced-repetition decks and deterministic study
+              tools — no model required.
+            </p>
+          </article>
+          <article>
+            <h3>Fits the phone</h3>
+            <p>
+              Compact layout, finger-sized controls and safe-area padding for notched screens.
+              Tauri's mobile entry point is wired.
+            </p>
+          </article>
+          <article>
+            <h3>Tell us what broke</h3>
+            <p>
+              Settings → System builds a redacted issue report from the local log. Nothing is
+              uploaded; you decide who receives it.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="start" class="wrap start" aria-labelledby="start-title">
+        <h2 id="start-title">Get started</h2>
+        <p>
+          Build from source with Node 20+ and Rust. The Tauri desktop build makes a native
+          installer.
+        </p>
+        <pre><code>git clone https://github.com/harshit5129/papyrus-reader.git
+cd papyrus-reader
+npm install
+npm run tauri:build</code></pre>
+        <p class="hint">
+          Prerequisites: Node.js, Rust, and the WebView2 runtime on Windows. Read-aloud needs eSpeak
+          NG plus a voice pack — see <code>docs/OPEN-DECISIONS.md</code>.
+        </p>
+      </section>
+
+      <section id="privacy" class="wrap privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">Privacy, plainly</h2>
+        <p>
+          There is no analytics SDK and no account. Your PDFs, notes and logs live in the app's
+          local data directory. Issue reports are built locally and copied by you; email addresses,
+          home directories and tokens are redacted first.
+        </p>
+      </section>
+    </main>
+
+    <footer class="wrap footer">
+      <p>Papyrus Reader · built in the open under Apache-2.0.</p>
+      <p><a href="https://github.com/harshit5129/papyrus-reader">Source and issue tracker</a></p>
+    </footer>
+  </body>
+</html>

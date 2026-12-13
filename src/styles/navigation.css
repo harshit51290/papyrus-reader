@@ -1,0 +1,154 @@
+/* ==========================================================================
+   The reader's navigation: the status bar, the page scrubber, the zoom
+   control, and the window's chrome.
+
+   Deliberately OUTSIDE `@layer components`, like the PDF.js and annotation
+   rules in `index.css`. Tailwind purges rules in that layer whose selectors
+   it cannot find in the scanned source, and the classes here are switched on
+   at runtime:
+
+     - `.reader-chrome` is put on the *toolbar*, which lives in a file this
+       slice does not own, so a content scan never sees the name.
+     - `.reader-zoom-surface` is put on the page box by the renderer, for the
+       same reason.
+     - `[data-chrome-mode='zen']` is written onto `<html>` at runtime, so no
+       content scan can find that attribute either.
+
+   A production build would drop every one of them, and the result would look
+   correct in development and then quietly stop: no zen mode, no fading, no
+   smooth zoom. `src/styles.test.ts` keeps the trap shut for every stylesheet
+   in `src/styles/`.
+
+   Every colour here is a semantic token, so all ten themes work. A raw hex
+   would break them at once and no test would catch it.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   The window's chrome (features 157, 158)
+
+   Zen mode takes the chrome away; a mouse move brings it back. The decision
+   is the component's, the hiding is the stylesheet's, and the two meet at the
+   `data-chrome-mode` attribute on `<html>`.
+   -------------------------------------------------------------------------- */
+.reader-chrome {
+  transition:
+    opacity 150ms ease-out,
+    visibility 150ms ease-out;
+}
+
+[data-chrome-mode='zen'] .reader-chrome {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+[data-chrome-mode='zen'][data-chrome-revealed='true'] .reader-chrome {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* --------------------------------------------------------------------------
+   The status bar (features 151, 152, 153)
+   -------------------------------------------------------------------------- */
+.reader-status-bar {
+  /* The bar is a readout: its numbers line up, and they do not reflow when
+     one of them changes width. */
+  font-variant-numeric: tabular-nums;
+  min-height: 1.5rem;
+}
+
+/* --------------------------------------------------------------------------
+   The page scrubber (features 24, 27)
+
+   The native range control is themed here rather than left to the platform,
+   because a stock slider in a themed app is a grey bar in the middle of a
+   warm page.
+   -------------------------------------------------------------------------- */
+.reader-scrubber-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 1.25rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.reader-scrubber-range::-webkit-slider-runnable-track {
+  height: 0.25rem;
+  border-radius: 9999px;
+  background: hsl(var(--muted));
+}
+
+.reader-scrubber-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 1rem;
+  width: 1rem;
+  margin-top: -0.375rem;
+  border-radius: 9999px;
+  background: hsl(var(--accent));
+  border: 2px solid hsl(var(--surface));
+}
+
+.reader-scrubber-range::-moz-range-track {
+  height: 0.25rem;
+  border-radius: 9999px;
+  background: hsl(var(--muted));
+}
+
+.reader-scrubber-range::-moz-range-thumb {
+  height: 1rem;
+  width: 1rem;
+  border-radius: 9999px;
+  background: hsl(var(--accent));
+  border: 2px solid hsl(var(--surface));
+}
+
+.reader-scrubber-range:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* The preview floats above the track rather than beside it: a preview that
+   covers the slider the reader is dragging is a preview they cannot aim
+   with. */
+.reader-scrubber-preview {
+  max-width: 12rem;
+}
+
+/* --------------------------------------------------------------------------
+   The zoom control (features 12, 13, 14)
+   -------------------------------------------------------------------------- */
+.reader-zoom-field {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The zoomed page (feature 19).
+
+   The transition is on the page box rather than on a wrapper, because the
+   page is the thing that changes size. A renderer that resizes the canvas
+   under the reader would still need a transform rather than a width, so this
+   class is the *contract*: the page carries it, and the duration comes from
+   the zoom step. */
+.reader-zoom-surface {
+  transition: transform var(--reader-zoom-duration, 0ms) ease-out;
+  will-change: transform;
+}
+
+/* --------------------------------------------------------------------------
+   Reduced motion.
+
+   A zoom and a fade are motion, and motion is exactly what a reader who has
+   asked for reduced motion did not ask for. The global rule in `index.css`
+   already neutralises transitions; these make the guarantee local to the
+   rules above, so the behaviour does not depend on a stylesheet load order.
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .reader-chrome {
+    transition: none;
+  }
+
+  .reader-zoom-surface {
+    transition: none;
+  }
+}

@@ -1,0 +1,186 @@
+/* ==========================================================================
+   The reader's window and its words.
+
+   Owned by the reader-window slice. Imported from `src/main.tsx`.
+
+   Rules here must stay OUTSIDE `@layer components`: every selector below is
+   switched on at runtime — a transition kind, a pointer tool, a reader's
+   chosen face — so Tailwind's content scan cannot see it, a layered rule
+   would be purged from a production build, and the feature would look simply
+   absent.
+
+   `src/styles.test.ts` checks every stylesheet in this directory for exactly
+   that mistake.
+
+   The custom properties the rules read are set by the reader surface from
+   `@/lib/readerWindow`: the transition's duration and direction, the
+   typography's numbers, and the dim. A value that is only known at runtime
+   travels as a custom property rather than as a class name.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   The page transition (features 30–34)
+
+   The page is on screen the moment it arrives; this is the visual over it.
+   The wrapper writes `data-reader-transition`, `data-reader-direction` and
+   `data-reader-turning`, and the duration and the direction arrive as custom
+   properties — so one animation runs both ways rather than two animations
+   running one way each.
+
+   `data-reader-turning` is only ever `true` while a transition is running.
+   Under reduced motion the wrapper never sets it, so nothing here animates:
+   a page turn is motion, and motion is what the reader asked not to see.
+   -------------------------------------------------------------------------- */
+.reader-page-transition[data-reader-turning='true'] {
+  will-change: opacity, transform;
+}
+
+.reader-page-transition[data-reader-turning='true'][data-reader-transition='fade'] {
+  animation: reader-page-fade var(--reader-transition-duration, 0ms) ease-out both;
+}
+
+.reader-page-transition[data-reader-turning='true'][data-reader-transition='slide'] {
+  animation: reader-page-slide var(--reader-transition-duration, 0ms) ease-out both;
+}
+
+.reader-page-transition[data-reader-turning='true'][data-reader-transition='flip'] {
+  animation: reader-page-flip var(--reader-transition-duration, 0ms) ease-out both;
+  transform-origin: left center;
+}
+
+/* Backwards, the page turns from the other edge. */
+.reader-page-transition[data-reader-direction='backward'][data-reader-turning='true'][data-reader-transition='flip'] {
+  transform-origin: right center;
+}
+
+@keyframes reader-page-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes reader-page-slide {
+  from {
+    transform: translateX(calc(100% * var(--reader-transition-direction, 1)));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes reader-page-flip {
+  from {
+    transform: perspective(1200px) rotateY(calc(-90deg * var(--reader-transition-direction, 1)));
+    opacity: 0.35;
+  }
+  to {
+    transform: perspective(1200px) rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Dimming the area around the page (feature 46)
+
+   The page is the only bright thing on screen: the surface it sits on is
+   mixed towards black by the reader's chosen amount. The surface keeps its
+   own background colour when the dim is off — the mix is then 100% of the
+   theme's background — so there is no second code path for "not dimmed".
+
+   The percentage is computed in `@/lib/readerWindow` rather than here,
+   because `calc()` inside `color-mix()` is not something to rely on.
+   -------------------------------------------------------------------------- */
+.reader-dim-surface {
+  background-color: color-mix(in srgb, hsl(var(--background)) var(--reader-dim-bg, 100%), black);
+}
+
+/* --------------------------------------------------------------------------
+   The reading typography (features 41–45)
+
+   Applied to the *text layer*, not to the page: PDF.js positions every run
+   from the document's own font metrics, so these settings move the selection
+   and the reading aids built on it, and leave the painted glyphs exactly as
+   the author drew them.
+
+   The rules target the runs rather than the layer, because that is where the
+   text is: the layer's own box is empty space.
+   -------------------------------------------------------------------------- */
+.textLayer span {
+  line-height: var(--reader-line-height, 1);
+  letter-spacing: var(--reader-letter-spacing, 0);
+  word-spacing: var(--reader-word-spacing, 0);
+}
+
+/*
+   The reading face.
+
+   PDF.js writes each run's font inline, and an inline style beats any author
+   rule that is not important — so the reader's face needs `!important` to
+   take effect at all.
+
+   The attribute is only written when the reader has chosen a face other than
+   the default. A rule that always declared a font would replace the
+   document's own fonts even for a reader who never asked, and that moves
+   every selection off its glyphs.
+*/
+[data-reader-font] .textLayer span {
+  font-family: var(--reader-font-family) !important;
+}
+
+/* --------------------------------------------------------------------------
+   The pointer tools (features 66–68)
+
+   The cursor is set on the reading surface and again on the text layer,
+   because the layer declares its own cursor and would otherwise keep showing
+   the text cursor while the reader is holding the pan tool.
+   -------------------------------------------------------------------------- */
+[data-reader-pointer='select'] {
+  cursor: text;
+}
+
+[data-reader-pointer='select'] .textLayer {
+  cursor: text;
+}
+
+[data-reader-pointer='pan'] {
+  cursor: grab;
+}
+
+[data-reader-pointer='pan'] .textLayer {
+  cursor: grab;
+}
+
+[data-reader-pointer='pan'] .textLayer:active {
+  cursor: grabbing;
+}
+
+[data-reader-pointer='marquee'] {
+  cursor: zoom-in;
+}
+
+[data-reader-pointer='marquee'] .textLayer {
+  cursor: zoom-in;
+}
+
+/* --------------------------------------------------------------------------
+   Column mode (features 37, 38, 39)
+
+   The reader surface writes `data-reading-columns` from the appearance
+   store. Fixed-layout PDF pages are immune (absolutely positioned or
+   canvas-painted); this rule is how a *reflowable* text surface — the
+   `.reflow-text` container that feature 40 will render — picks up the
+   reader's column choice. Outside @layer, like every runtime-switched
+   selector in this file.
+   -------------------------------------------------------------------------- */
+.reader-dim-surface[data-reading-columns='two'] .reflow-text {
+  columns: 2;
+  column-gap: 2rem;
+}
+
+.reader-dim-surface[data-reading-columns='three'] .reflow-text {
+  columns: 3;
+  column-gap: 1.5rem;
+}

@@ -1,0 +1,145 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # ── Frontend: types, lint, unit tests ────────────────────────────────
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # E2E runs against the Vite dev server only. The Rust core is absent in a
+      # browser, so these assert shell layout, accessibility, and graceful
+      # degradation — anything needing the backend is covered by `cargo test`.
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: npx playwright test
+
+  # ── Rust core: fmt, clippy, unit tests ───────────────────────────────
+  # Runs on Linux because the Rust core is platform-agnostic; the platform
+  # shells are matrix-tested separately below.
+  rust-core:
+    name: Rust core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # Linux needs the webkit2gtk system libraries that wry links against.
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Formatting
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Tests
+        working-directory: src-tauri
+        run: cargo test
+
+  # ── Platform shells ───────────────────────────────────────────────────
+  # Builds the Tauri app for all three desktop targets. Mobile signing needs
+  # store credentials and is out of scope for CI; see docs/mobile-ci.md.
+  desktop:
+    name: Desktop (${{ matrix.target }})
+    needs: [frontend, rust-core]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-latest
+            platform: windows
+          - target: macos-latest
+            platform: macos
+          - target: ubuntu-22.04
+            platform: linux
+    runs-on: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos' && 'aarch64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Linux webview dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - run: npm ci
+
+      # Tauri builds the frontend itself via beforeBuildCommand.
+      - name: Build app
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: --no-bundle
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: papyrus-${{ matrix.platform }}
+          path: |
+            src-tauri/target/release/papyrus-reader
+            src-tauri/target/release/papyrus-reader.exe
+          if-no-files-found: error

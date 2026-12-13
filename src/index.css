@@ -1,0 +1,563 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   "Calm Paper" design language — semantic tokens.
+   Themes are applied by setting these variables on <html data-theme="…">.
+   Never reference a raw hex value in a component; use a token.
+   ========================================================================== */
+
+:root,
+[data-theme='paper'] {
+  --background: 40 30% 97%;
+  --foreground: 30 12% 14%;
+  --surface: 40 28% 99%;
+  --elevated: 40 30% 100%;
+  --border: 30 14% 84%;
+  --border-subtle: 30 14% 90%;
+  --accent: 24 68% 52%;
+  --accent-foreground: 40 40% 98%;
+  --muted: 36 20% 92%;
+  --muted-foreground: 30 8% 44%;
+  --destructive: 0 62% 46%;
+  --success: 152 46% 34%;
+  --warning: 38 84% 48%;
+  --info: 210 68% 46%;
+  --ring: 24 68% 52%;
+  --radius: 0.5rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+[data-theme='sepia'] {
+  --background: 36 34% 90%;
+  --foreground: 32 20% 18%;
+  --surface: 36 32% 93%;
+  --elevated: 36 40% 96%;
+  --border: 34 18% 76%;
+  --border-subtle: 34 18% 83%;
+  --accent: 22 56% 42%;
+  --accent-foreground: 36 40% 96%;
+  --muted: 34 22% 85%;
+  --muted-foreground: 32 12% 42%;
+  --destructive: 4 54% 42%;
+  --success: 140 34% 30%;
+  --warning: 34 70% 40%;
+  --info: 206 46% 40%;
+  --ring: 22 56% 42%;
+}
+
+[data-theme='midnight'] {
+  --background: 222 24% 11%;
+  --foreground: 220 18% 90%;
+  --surface: 222 22% 14%;
+  --elevated: 222 20% 18%;
+  --border: 220 14% 26%;
+  --border-subtle: 220 14% 22%;
+  --accent: 210 78% 62%;
+  --accent-foreground: 222 30% 10%;
+  --muted: 222 18% 20%;
+  --muted-foreground: 220 12% 64%;
+  --destructive: 0 62% 58%;
+  --success: 152 48% 48%;
+  --warning: 38 76% 58%;
+  --info: 210 78% 62%;
+  --ring: 210 78% 62%;
+}
+
+[data-theme='oled'] {
+  --background: 0 0% 0%;
+  --foreground: 0 0% 88%;
+  --surface: 0 0% 5%;
+  --elevated: 0 0% 9%;
+  --border: 0 0% 18%;
+  --border-subtle: 0 0% 13%;
+  --accent: 24 84% 58%;
+  --accent-foreground: 0 0% 4%;
+  --muted: 0 0% 11%;
+  --muted-foreground: 0 0% 56%;
+  --destructive: 0 66% 52%;
+  --success: 150 52% 42%;
+  --warning: 40 84% 54%;
+  --info: 206 80% 58%;
+  --ring: 24 84% 58%;
+}
+
+[data-theme='forest'] {
+  --background: 140 18% 95%;
+  --foreground: 150 22% 12%;
+  --surface: 140 16% 97%;
+  --elevated: 140 20% 99%;
+  --border: 148 14% 82%;
+  --border-subtle: 148 14% 89%;
+  --accent: 158 52% 32%;
+  --accent-foreground: 140 20% 97%;
+  --muted: 144 14% 90%;
+  --muted-foreground: 150 10% 38%;
+  --destructive: 2 56% 44%;
+  --success: 158 52% 32%;
+  --warning: 40 78% 46%;
+  --info: 196 52% 40%;
+  --ring: 158 52% 32%;
+}
+
+[data-theme='ocean'] {
+  --background: 200 32% 95%;
+  --foreground: 205 34% 14%;
+  --surface: 200 30% 97%;
+  --elevated: 200 34% 99%;
+  --border: 202 22% 82%;
+  --border-subtle: 202 22% 89%;
+  --accent: 202 62% 38%;
+  --accent-foreground: 200 34% 97%;
+  --muted: 200 24% 90%;
+  --muted-foreground: 204 16% 38%;
+  --destructive: 2 56% 46%;
+  --success: 172 48% 32%;
+  --warning: 40 78% 46%;
+  --info: 202 62% 44%;
+  --ring: 202 62% 38%;
+}
+
+[data-theme='contrast'] {
+  --background: 0 0% 0%;
+  --foreground: 0 0% 100%;
+  --surface: 0 0% 0%;
+  --elevated: 0 0% 6%;
+  --border: 0 0% 100%;
+  --border-subtle: 0 0% 55%;
+  --accent: 60 100% 50%;
+  --accent-foreground: 0 0% 0%;
+  --muted: 0 0% 12%;
+  --muted-foreground: 0 0% 100%;
+  --destructive: 0 100% 60%;
+  --success: 120 100% 60%;
+  --warning: 60 100% 50%;
+  --info: 200 100% 60%;
+  --ring: 60 100% 50%;
+}
+
+[data-theme='solarized'] {
+  --background: 44 32% 94%;
+  --foreground: 44 20% 16%;
+  --surface: 44 30% 96%;
+  --elevated: 44 36% 98%;
+  --border: 44 18% 80%;
+  --border-subtle: 44 18% 87%;
+  --accent: 25 84% 42%;
+  --accent-foreground: 44 40% 96%;
+  --muted: 44 22% 88%;
+  --muted-foreground: 44 14% 40%;
+  --destructive: 4 72% 44%;
+  --success: 96 40% 30%;
+  --warning: 40 84% 44%;
+  --info: 200 60% 40%;
+  --ring: 25 84% 42%;
+}
+
+/* Feature 881: two more curated themes.
+   Ember is warm and deliberately low-contrast, for a long session at night.
+   Glacier is cold and deliberately high-contrast, for a bright room. */
+[data-theme='ember'] {
+  --background: 28 26% 91%;
+  --foreground: 26 18% 24%;
+  --surface: 30 24% 94%;
+  --elevated: 32 26% 96%;
+  --border: 28 16% 78%;
+  --border-subtle: 28 16% 85%;
+  --accent: 18 52% 46%;
+  --accent-foreground: 30 30% 96%;
+  --muted: 28 18% 86%;
+  --muted-foreground: 26 12% 40%;
+  --destructive: 6 50% 44%;
+  --success: 140 32% 32%;
+  --warning: 36 66% 42%;
+  --info: 206 44% 40%;
+  --ring: 18 52% 46%;
+  --radius: 0.75rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+[data-theme='glacier'] {
+  --background: 210 34% 8%;
+  --foreground: 200 20% 98%;
+  --surface: 210 32% 11%;
+  --elevated: 210 28% 15%;
+  --border: 200 24% 34%;
+  --border-subtle: 200 24% 24%;
+  --accent: 190 90% 55%;
+  --accent-foreground: 210 40% 8%;
+  --muted: 210 28% 18%;
+  --muted-foreground: 200 16% 76%;
+  --destructive: 0 70% 62%;
+  --success: 150 55% 55%;
+  --warning: 45 85% 60%;
+  --info: 195 90% 55%;
+  --ring: 190 90% 55%;
+  --radius: 0.25rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+  }
+
+  /* Respect the OS-level reduced-motion setting globally; individual
+     animations may opt back in with motion-safe: variants where needed. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+}
+
+@layer components {
+  /* Thin, unobtrusive scrollbars that follow the theme tokens. */
+  .scrollbar-slim {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+
+  .scrollbar-slim::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scrollbar-slim::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scrollbar-slim::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+  }
+}
+
+/* Typography preset for the reflowable reading mode (feature 40). Outside
+   `@layer components` for the same reason as the PDF.js rules below: Tailwind
+   purges layered rules whose class appears in no source file, and this one has
+   no user until reflowable text lands. `src/styles.test.ts` enforces that. */
+.reading-prose {
+  font-family: var(--font-serif);
+  color: hsl(var(--foreground));
+}
+
+/* ==========================================================================
+   PDF.js text layer (features 51–53).
+
+   Deliberately OUTSIDE `@layer components`. Tailwind purges rules in that layer
+   whose selectors it cannot find in the scanned source, and the contract here is
+   between PDF.js and the DOM, not between a component and its own className:
+   `.hiddenCanvasElement` is created by PDF.js and appears in no source file, so
+   in a production build the rule silently vanished. Keep this block plain CSS —
+   none of it may depend on Tailwind's utilities being present.
+
+   pdfjs-dist 4.x emits the markup but ships no stylesheet, so this is the whole
+   contract between `TextLayer` and the DOM:
+
+     - the container is positioned and sized by PDF.js (`setLayerDimensions`)
+       using `calc(var(--scale-factor) * Npx)`, and every run inside it is
+       placed in *percent* of that box, unscaled;
+     - each run is absolutely positioned with its font size in the same
+       `--scale-factor` units, and PDF.js adds `scaleX`/`rotate` transforms
+       itself to match substituted fonts and rotated text.
+
+   So the runs must stay transparent and must not be allowed to reflow: the
+   painted canvas underneath is the visual, this is only the hit target.
+   ========================================================================== */
+.textLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: clip;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  cursor: text;
+
+  /* The layer's own box, in CSS px, before any rotation.
+     PDF.js sizes the box from the *unrotated* MediaBox and stamps
+     `data-main-rotation` on the container, leaving the actual rotation to the
+     host — so these two quantities are what the transforms below are built
+     from. Supplied by `PdfTextLayer` from the viewport's `rawDims`. */
+  --layer-w: calc(var(--page-width, 0) * var(--scale-factor) * 1px);
+  --layer-h: calc(var(--page-height, 0) * var(--scale-factor) * 1px);
+}
+
+/* ==========================================================================
+   Page tinting — features 885, 160
+
+   A PDF is authored for white paper, so painting one verbatim into a dark theme
+   is a sheet of white light in a dark room. These remap the page onto the theme
+   background.
+
+   Applied to the page *box*, never the canvas alone: the text layer is a
+   transparent overlay on the same box, so filtering the box filters both, and
+   the runs stay exactly where the glyphs are. Filtering the canvas separately
+   would leave a faint ghost of every word behind the real one.
+
+   Outside `@layer` deliberately, like the rules above — no component mentions
+   these selectors, so a layered rule is purged from the production build and
+   the page silently stops matching its theme. `styles.test.ts` enforces it.
+   ========================================================================== */
+/* Only ever applied to a page that paints no images (see `pageImages.ts`), so
+   the filter cannot damage artwork. That constraint is what lets the chain stay
+   this short: no `sepia()` pre-pass to rescue photographs, no `brightness` or
+   `contrast` trims to hide the seams those added.
+
+   `invert()` alone turns white paper black and black text white but flips hue,
+   so a blue heading becomes orange. `hue-rotate(180deg)` after it puts the hue
+   back. Two functions, no colour loss beyond the inversion itself. */
+.pdf-page-invert {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* A warm wash rather than a remap. Applied under the same no-images rule, so it
+   only ever touches text and vector art. */
+.pdf-page-sepia {
+  filter: sepia(0.28) saturate(0.82) brightness(0.94) contrast(0.95);
+}
+
+/*
+  Rotation. Without these, a turned page paints correctly on the canvas while
+  the text layer stays upright: every run lands on the wrong pixels, so
+  selection, copy and Define all return text the reader did not select. It looks
+  fine until you drag across it.
+
+  Each rule maps the unrotated box onto the canvas's rotated box, with the
+  content turned the same way and the origin still at the top-left of the canvas:
+
+    90°   (x, y) -> (H - y,  x)     rotate(90deg) then shift right by H
+    180°  (x, y) -> (W - x, H - y)   rotate(180deg) then shift by (W, H)
+    270°  (x, y) -> (y,  W - x)      rotate(270deg) then shift down by W
+
+  `data-main-rotation` is written by PDF.js's own `setLayerDimensions`, so this
+  also covers a PDF that carries its own `/Rotate` — no user rotation involved.
+*/
+.textLayer[data-main-rotation='90'] {
+  transform: translateX(var(--layer-h)) rotate(90deg);
+}
+.textLayer[data-main-rotation='180'] {
+  transform: translate(var(--layer-w), var(--layer-h)) rotate(180deg);
+}
+.textLayer[data-main-rotation='270'] {
+  transform: translateY(var(--layer-w)) rotate(270deg);
+}
+
+.textLayer span {
+  position: absolute;
+  white-space: pre;
+  transform-origin: 0 0;
+  cursor: text;
+  /* Runs are placed in percent of the *unscaled* page. `color: transparent` is
+     what lets the canvas glyphs show through instead of doubled text. */
+  color: transparent;
+}
+
+.textLayer span::selection {
+  background-color: hsl(var(--accent) / 0.35);
+}
+
+/* ==========================================================================
+   Annotations — features 451–455, 480–486, 498–502
+
+   Painted on the page box, between the canvas and the text layer. That position
+   is load-bearing in two directions:
+
+     - *below* the text layer, so the marks sit under the glyphs rather than over
+       them. An overlay above them tints the text itself and the page reads as
+       damaged rather than marked.
+     - *above* the canvas, because the canvas is opaque and anything under it is
+       simply invisible.
+
+   The text layer stays transparent and stays on top, so selection, copy and
+   Define keep working across a highlight exactly as they do across bare paper.
+
+   Like the rules above, these are deliberately OUTSIDE `@layer components`:
+   the class names are assembled from a colour value at runtime, so a Tailwind
+   content scan finds nothing and a production build drops every one of them —
+   leaving highlights that render as invisible divs.
+   ========================================================================== */
+.ann-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  /* Clicks fall through to the text layer underneath. A highlight must not steal
+     the selection that created it, and a reader who clicks a marked passage
+     expects to be able to select from it. */
+  pointer-events: none;
+  overflow: clip;
+}
+
+/* Geometry comes from custom properties the component sets, so the stylesheet
+   owns *where a mark goes* and the component owns only the numbers. Everything
+   is a fraction of the page box: one description covers every zoom level, every
+   window size and every display scale factor. */
+.ann-quad {
+  position: absolute;
+  left: calc(var(--ann-x, 0) * 100%);
+  top: calc((var(--ann-y, 0) + var(--ann-h, 0) * var(--ann-band-offset, 0)) * 100%);
+  width: calc(var(--ann-w, 0) * 100%);
+  height: calc(var(--ann-h, 0) * var(--ann-band-height, 1) * 100%);
+  opacity: var(--ann-opacity, 0.38);
+  background-color: var(--ann-color, #facc15);
+  /* `multiply` darkens like a real highlighter: overlapping marks and the ink
+     beneath both deepen, instead of an opaque fill hiding the text under it. */
+  mix-blend-mode: multiply;
+  border-radius: 1px;
+  /* Decoration on top of text. The layer itself is already click-through, but a
+     quad that caught a pointer would still swallow a selection starting on it. */
+  pointer-events: none;
+}
+
+/* On a dark theme the page underneath is inverted, so the backdrop is already
+   near-black. `multiply` against near-black collapses to near-black — the mark
+   would vanish. `screen` lifts the backdrop toward the colour instead, which is
+   why the opacity is also raised here: `screen` on black starts from nothing,
+   where `multiply` on white starts from full. */
+.pdf-page-invert .ann-quad {
+  mix-blend-mode: screen;
+  opacity: calc(var(--ann-opacity, 0.38) * 1.35);
+}
+
+/* Sepia keeps the page light, so it stays a multiply. Written out rather than
+   left to inheritance: the pair above reads as though every non-invert case
+   were an assumption, and it should be a decision. */
+.pdf-page-sepia .ann-quad {
+  mix-blend-mode: multiply;
+}
+
+/* Underline and strikethrough are thin rules *drawn over* the glyph band rather
+   than a wash behind it — and they get a zero-height box with borders, where a
+   highlight fills its band. Drawing an underline as a fat translucent box reads
+   as a highlight in the wrong colour, which is precisely what TYPE_BAND exists
+   to prevent. */
+.ann-underline {
+  background-color: transparent;
+  /* Zero height, so the rule sits exactly at the line box's baseline edge with
+     no fill to muddy the glyph descenders. */
+  --ann-band-height: 0;
+  border-bottom: 2px solid var(--ann-color, #facc15);
+  mix-blend-mode: normal;
+  border-radius: 0;
+}
+
+.ann-strikeout {
+  background-color: transparent;
+  /* Zero height with rules on both edges: the two borders meet in the middle of
+     the band, which is where a strikethrough belongs. A centred border alone
+     would sit on the box edge and read as an underline. */
+  --ann-band-height: 0;
+  border-top: 2px solid var(--ann-color, #facc15);
+  border-bottom: 2px solid var(--ann-color, #facc15);
+  mix-blend-mode: normal;
+  border-radius: 0;
+}
+
+/* Selection state: the mark the reader has targeted, so it can be edited or
+   recoloured from the panel (feature 485). */
+.ann-quad[data-selected='true'] {
+  outline: 2px solid hsl(var(--accent));
+  outline-offset: 1px;
+}
+
+/* Feature 835 (high contrast theme). On a pure-black page a translucent wash has
+   almost no dynamic range left, so the blend flips to `difference` and the mark
+   becomes a hard edge. */
+[data-theme='contrast'] .ann-quad {
+  mix-blend-mode: difference;
+  opacity: 1;
+}
+
+/* Marked-content groups nest runs; PDF.js positions their children in scaled
+   pixels rather than percent, so the group needs its own origin. */
+.textLayer .markedContent {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* PDF.js measures glyph widths on a scratch canvas it appends to <body> for the
+   lifetime of the page. Unstyled it is a visible 300x150 inline box. */
+.hiddenCanvasElement {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+}
+
+/* ── Printing (features 101–105) ─────────────────────────────────────────
+
+   The browser owns printing: `window.print()` opens the platform's own
+   print dialog, and these rules decide what lands on the sheet. The print
+   menu marks the pages the reader chose with `data-print-include`; the rest
+   are hidden.
+
+   The selectors are attribute selectors on purpose: PDF.js writes
+   `data-page-number` into the DOM itself, so a *class* name here would be
+   purged by Tailwind's content scan exactly like `.textLayer` is. */
+
+@media print {
+  html[data-printing='true'] [data-page-number]:not([data-print-include='true']) {
+    display: none !important;
+  }
+
+  /* A page is never split across two sheets. */
+  html[data-printing='true'] [data-page-number] {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Feature 104: fit to the sheet rather than at the page's own size. */
+  html[data-print-fit='fit'] [data-page-number] canvas {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  /* Feature 105: two pages to a sheet, in reading order. */
+  html[data-print-layout='booklet'] [data-page-number] {
+    display: inline-block !important;
+    width: 50% !important;
+    vertical-align: top;
+  }
+}
+
+/* Feature 435: words the learner marked as known are dimmed in running text. */
+.known-word-dim {
+  opacity: 0.4;
+}
+
+/* Feature 436: words beyond the session frequency threshold are underlined. */
+.rare-word-mark {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+}

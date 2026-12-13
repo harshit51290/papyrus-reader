@@ -1,0 +1,138 @@
+/* ==========================================================================
+   Accessibility affordances.
+
+   Owned by the accessibility slice. Imported from `src/main.tsx`.
+
+   Rules here must stay OUTSIDE `@layer components`: a class that is only
+   switched on at runtime — `data-*` attributes, a reader's chosen font — is
+   invisible to Tailwind's content scan, so a layered rule would be purged
+   from a production build and the feature would look simply absent.
+
+   `src/styles.test.ts` checks every stylesheet in this directory for exactly
+   that mistake.
+
+   The colours here are the design system's tokens. The tokens are HSL
+   triplets (`24 68% 52%`), so they are used through `hsl(...)`: a bare
+   `var(--accent)` is not a colour and paints nothing.
+   ========================================================================== */
+
+/* Feature 838: the line focus ruler.
+   A coloured band that follows the line being read, so the eye has a fixed
+   place to land on every row rather than hunting for the next one. */
+.focus-ruler {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--focus-ruler-height, 1.75rem);
+  background-color: hsl(var(--focus-ruler-color, var(--accent)));
+  opacity: var(--focus-ruler-opacity, 0.12);
+  pointer-events: none;
+  /* The reader's own animation speed, so a reader who finds motion
+     distracting can have the band move less. */
+  transition: transform calc(120ms * var(--motion-speed, 1)) ease-out;
+  z-index: 1;
+}
+
+/* Feature 837: dyslexia spacing.
+   Wider letter and word spacing is the single adjustment that helps most
+   readers with dyslexia, and it is applied to the text layer rather than to a
+   wrapper, so it reaches the text the reader is actually reading. */
+[data-dyslexia-spacing='true'] .textLayer {
+  letter-spacing: 0.06em;
+  word-spacing: 0.16em;
+}
+
+/* Feature 836: the dyslexia-friendly font. */
+[data-reading-font='dyslexic'] .textLayer,
+[data-reading-font='dyslexic'] .pdf-page {
+  font-family: 'OpenDyslexic', 'Comic Sans MS', var(--font-serif);
+}
+
+/* Feature 844: system-wide font scaling.
+   The reader's chosen size is a multiplier on the base size, and it is
+   applied at the root so every pane scales together.
+
+   The number itself travels as the `--font-scale` custom property, because
+   an attribute cannot be multiplied: `data-font-scale` switches the rule on
+   and `--font-scale` says by how much. The store removes both together, so
+   a reader who turns scaling off is not left with a scaled document they
+   cannot un-scale. */
+[data-font-scale] {
+  font-size: calc(1rem * var(--font-scale, 1));
+}
+
+/* Feature 869: the simplified interface (feature 868 above it) is also a
+   larger base size, because the reader who asked for less on screen usually
+   asked for bigger text too. It multiplies the same scale rather than
+   replacing it, so the two settings compose. */
+[data-simplified-ui='true'] {
+  font-size: calc(1rem * var(--font-scale, 1) * 1.15);
+}
+
+/* Feature 845: cursor size scaling. */
+[data-cursor-scale='large'] {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 L2 24 L8 19 L12 28 L16 26 L12 17 L20 17 Z' fill='white' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E")
+      2 2,
+    auto;
+}
+
+[data-cursor-scale='xlarge'] {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M2 2 L2 36 L12 28 L18 42 L24 39 L18 25 L30 25 Z' fill='white' stroke='black' stroke-width='2'/%3E%3C/svg%3E")
+      2 2,
+    auto;
+}
+
+/* Feature 843: reduced motion, honoured globally.
+   The rule is on the root and it switches off every transition and animation
+   the app declares, including the ones a component adds later. */
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Feature 832: a visible focus ring on every interactive element, for a
+   reader navigating by keyboard alone. */
+[data-focus-visible='true'] :focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* Feature 846: a toolbar that survives sticky keys.
+   A toolbar that moves focus as the reader types is unusable with sticky
+   keys, so the focus ring on a toolbar control is drawn on the toolbar
+   itself rather than being moved to a live region. */
+.sticky-keys-toolbar :focus {
+  outline: none;
+}
+
+/* The same toolbar, when the reader has asked for the keyboard-only ring:
+   the ring is drawn, but it stays on the control the reader is holding. */
+[data-sticky-keys='true'] .sticky-keys-toolbar :focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* Feature 869: big touch targets.
+   Forty-four pixels is the smallest target that is comfortable to hit with a
+   fingertip, and it is the size the reader asked for. */
+[data-big-touch='true'] button,
+[data-big-touch='true'] a,
+[data-big-touch='true'] input[type='range'],
+[data-big-touch='true'] select {
+  min-height: 44px;
+}
+
+/* Feature 873: safe mode.
+   Safe mode drops the treatments that change the document's own colours,
+   because a colour filter can distort a diagram and a reader who has asked
+   for safe mode is asking for the page as the author drew it. */
+[data-safe-mode='true'] .pdf-page-invert,
+[data-safe-mode='true'] .pdf-page-sepia {
+  filter: none;
+}

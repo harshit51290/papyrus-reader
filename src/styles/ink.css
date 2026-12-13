@@ -1,0 +1,148 @@
+/* ==========================================================================
+   Ink and shapes (features 461–474).
+
+   These rules are deliberately OUTSIDE `@layer components`, for the same
+   reason the annotation rules in `index.css` are: the class names below are
+   switched on at runtime — a mark's colour and width are data, and the shape
+   rules are picked by the mark's type — so a Tailwind content scan cannot
+   see them. A layered rule would be purged from a production build, and the
+   symptom would be an ink layer that renders nothing at all in the shipped
+   app while working perfectly in development.
+
+   The geometry is fractions of the page, exactly like the annotation band
+   layer's. `left: 40%` on a page is the same place whether the page is drawn
+   at 50% or at 400%, which is the only reason the marks stay on their words.
+   ========================================================================== */
+
+.ink-layer {
+  position: absolute;
+  inset: 0;
+  /* Click-through unless a tool is chosen: a reader who has not asked to
+     draw must still be able to select the words they are reading. */
+  pointer-events: none;
+  overflow: clip;
+  /* The container the labels measure themselves against, so a label's text
+     scales with the page rather than with the zoom level. */
+  container-type: size;
+}
+
+.ink-layer--active {
+  pointer-events: auto;
+  /* A drag that scrolls the page is a drag that does not draw. */
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* The drawing surface. Its view box is the unit square, so the path data
+   inside it is in page fractions and needs no recomputation when the reader
+   zooms. */
+.ink-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* The layer the labels and the placed pictures live in. */
+.ink-overlays {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Freehand ink. The width comes from the mark, so there is nothing to set
+   here; what is set is how the ends and the corners are drawn. */
+.ink-stroke {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The highlighter lays a broad translucent band down. It multiplies with the
+   page so the words underneath stay dark and readable, exactly as a real
+   highlighter leaves them. */
+.ink-highlighter {
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+}
+
+/* The shapes: a rectangle, an ellipse, a line, an arrow. Outlines rather
+   than fills, so a shape drawn around a passage does not hide the passage. */
+.ink-shape {
+  fill: none;
+  stroke-width: 0.003;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A sticky note is the one shape that is filled: it is an icon, not an
+   outline. */
+.ink-sticky {
+  fill: hsl(var(--accent) / 0.18);
+  stroke-width: 0.003;
+}
+
+/* The wave under a squiggly underline. */
+.ink-squiggly {
+  fill: none;
+  stroke-width: 0.0025;
+  stroke-linecap: round;
+}
+
+/* A caret is a thin vertical bar at the point of insertion. */
+.ink-caret {
+  stroke-width: 0.0025;
+  stroke-linecap: round;
+}
+
+/* A margin note is joined to the passage it is about by a hairline. */
+.ink-margin line {
+  stroke-width: 0.001;
+  stroke-dasharray: 0.01 0.006;
+}
+
+.ink-margin rect {
+  fill: none;
+  stroke-width: 0.003;
+}
+
+/* A link is outlined rather than filled, so the words under it stay legible. */
+.ink-link rect {
+  fill: none;
+  stroke-width: 0.002;
+  stroke-dasharray: 0.01 0.006;
+}
+
+/* A label — a text box's text, a stamp's caption, a date and time. */
+.ink-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  /* The fallback first, then the page-relative size. A webview without
+     container query units keeps the fixed size rather than losing the text. */
+  font-size: 12px;
+  font-size: calc(0.016 * 100cqh);
+  line-height: 1.2;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A stamp's caption sits on a coloured ground. */
+.ink-label--stamp {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* A placed picture: a signature, or an uploaded stamp. */
+.ink-picture {
+  position: absolute;
+  object-fit: contain;
+  pointer-events: none;
+}

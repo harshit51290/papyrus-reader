@@ -1,0 +1,133 @@
+/*
+ * The study tools' stylesheet (features 765, 768–794, 797–805, 811, 816–818,
+ * 826, 827, 830).
+ *
+ * These rules sit **outside** any `@layer` on purpose. Tailwind purges a
+ * layered rule whose class name it cannot find in a component's source, and
+ * three of the rules below are switched on at runtime — `.study-blur-open`
+ * comes from a class-name switch, and the print rules are matched by the
+ * print media query rather than by a component. A layered rule would be
+ * dropped from a production build and the feature would look simply absent.
+ * `src/styles.test.ts` checks that every stylesheet in this folder keeps
+ * third-party and runtime-assembled rules out of a layer.
+ *
+ * The colours are the design system's semantic tokens, never raw values: the
+ * themes are selected by `data-theme` on `<html>`, and a raw value here would
+ * break every one of them at once. The tokens are HSL channel triplets, so
+ * they are read as `hsl(var(--token))`.
+ */
+
+/* ── The blur-text self-test (feature 769) ──────────────────────────────
+ *
+ * The passage is blurred until the reader says they know it. The blur is a
+ * filter rather than a colour change, because a passage that is merely
+ * greyed out can still be read at a glance and the point is that it cannot
+ * be read at all until the reader has done the work.
+ */
+.study-blur {
+  filter: blur(6px);
+  opacity: 0.75;
+  transition:
+    filter 150ms ease-out,
+    opacity 150ms ease-out;
+}
+
+.study-blur-open {
+  filter: none;
+  opacity: 1;
+}
+
+/* The reduced-motion setting is respected globally, so the transition is
+ * only there for the readers who asked for motion. */
+@media (prefers-reduced-motion: reduce) {
+  .study-blur {
+    transition: none;
+  }
+}
+
+/* ── The distraction blocker (feature 791) ───────────────────────────────
+ *
+ * While a focus session runs the rest of the panel is covered. The overlay
+ * is the panel's own surface, not a modal over the whole window: the reader
+ * can still close the panel, which is their right, but they cannot carry on
+ * working in it by accident.
+ */
+.study-focus-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: hsl(var(--background) / 0.88);
+}
+
+/* ── The printed quiz and the printed flashcards (features 803, 804) ───── */
+
+.study-flashcard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.study-flashcard {
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.375rem;
+  padding: 0.75rem;
+  min-height: 6rem;
+}
+
+.study-flashcard-rule {
+  margin-top: 1.5rem;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.study-concept-map {
+  border-left: 2px solid hsl(var(--border));
+  padding-left: 0.5rem;
+}
+
+/* ── Printing ────────────────────────────────────────────────────────────
+ *
+ * Only the printable parts of the study tools reach the paper. The `:has()`
+ * guard matters: without it the rule would hide the whole application on
+ * every print, including a print started from a panel that has nothing to
+ * print, and the reader would get a blank page.
+ *
+ * The print colours are black on white on purpose. Paper is not themed, and
+ * a dark theme's ink would come out of the printer as a grey smudge.
+ */
+@media print {
+  body:has(.study-printable) * {
+    visibility: hidden;
+  }
+
+  .study-printable,
+  .study-printable * {
+    visibility: visible;
+  }
+
+  .study-printable {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    margin: 0;
+    color: #000;
+  }
+
+  .study-flashcard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+
+  .study-flashcard {
+    border: 1px solid #000;
+    break-inside: avoid;
+    min-height: 8rem;
+  }
+
+  .study-focus-overlay {
+    display: none;
+  }
+}

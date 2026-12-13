@@ -1,0 +1,62 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Info 4 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 3 /Kids [9 0 R 10 0 R 11 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /PapyrusSubstitutionTest /FirstChar 32 /LastChar 126 /Widths [217 217 277 434 434 693 520 149 260 260 303 456 217 260 217 217 434 434 434 434 434 434 434 434 434 434 217 217 456 456 456 434 792 520 520 563 563 520 477 607 563 217 390 520 434 650 563 607 520 607 563 520 477 563 520 736 520 520 477 217 217 217 366 434 260 434 434 390 434 434 217 434 434 173 173 390 173 650 434 434 434 434 260 390 217 434 390 563 390 390 390 261 203 261 456] /Encoding /WinAnsiEncoding /FontDescriptor 5 0 R >>
+endobj
+4 0 obj
+<< /Title (Papyrus Reader substitution fixture) /Author (Papyrus Team) /Producer (make-substitution-pdf.mjs) /Keywords (substitution, text layer, scaleX, e2e) >>
+endobj
+5 0 obj
+<< /Type /FontDescriptor /FontName /PapyrusSubstitutionTest /Flags 32 /FontBBox [-120 -210 980 910] /ItalicAngle 0 /Ascent 900 /Descent -210 /CapHeight 700 /StemV 80 /MissingWidth 500 >>
+endobj
+6 0 obj
+<< /Length 329 >>
+stream
+BT /F1 20 Tf 64 760 Td (Substitution fixture, page 1.) Tj ET BT /F1 11 Tf 64 700 Td (The quick brown fox jumps over the lazy dog, twice, while a substitution test watches; is it still legible?) Tj ET BT /F1 11 Tf 64 682 Td (Second line, page 1: mixed CASE, digits 0123456789, and punctuation -- dashes, semicolons; commas.) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Length 320 >>
+stream
+BT /F1 20 Tf 64 500 Td (Substitution fixture, page 2.) Tj ET BT /F1 11 Tf 64 440 Td (A narrow corporate face never embedded: check that the transparent text, not the painted glyphs, decides where a word ends.) Tj ET BT /F1 11 Tf 64 422 Td (Landscape line two: the wider box must not change how a run is corrected.) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Length 454 >>
+stream
+BT /F1 20 Tf 64 760 Td (Substitution fixture, page 3.) Tj ET BT /F1 11 Tf 64 700 Td (Rotated ninety degrees so that the correction runs along the other axis entirely.) Tj ET BT /F1 11 Tf 64 682 Td (Second line, page 3: mixed CASE, digits 0123456789, and punctuation -- dashes, semicolons; commas.) Tj ETBT /F1 12 Tf 0 -1 1 0 120 700 Tm (Rotated ninety degrees, so the correction runs along the other axis: vertical, sideways, and still selectable.) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000070 00000 n 
+0000000141 00000 n 
+0000000692 00000 n 
+0000000869 00000 n 
+0000001071 00000 n 
+0000001451 00000 n 
+0000001822 00000 n 
+0000002327 00000 n 
+0000002453 00000 n 
+0000002580 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+2707
+%%EOF

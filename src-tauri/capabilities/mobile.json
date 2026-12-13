@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile-reader",
+  "description": "The permissions the reader needs on iOS and Android. Desktop-only window controls are deliberately absent.",
+  "windows": ["main"],
+  "platforms": ["iOS", "android"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "dialog:allow-open",
+      "description": "Opening the file picker for PDF import."
+    },
+    {
+      "identifier": "dialog:allow-save",
+      "description": "Choosing where to write an exported notes or annotations file."
+    },
+    "fs:allow-read-file",
+    "fs:allow-exists",
+    "fs:allow-write-text-file"
+  ]
+}

@@ -1,0 +1,67 @@
+/* ==========================================================================
+   Narration marks on the text layer — features 296, 297, 298, and the
+   focus-mode dim of feature 144.
+
+   Deliberately OUTSIDE `@layer components`, like the PDF.js rules in
+   `index.css`. Two of these class names are only ever switched on at runtime
+   — the marks are painted onto spans PDF.js created, and the dim is applied
+   to whichever runs fall outside the paragraph being read — so a Tailwind
+   content scan finds neither of them. Inside a layer, a production build
+   drops the rules and the feature looks simply absent: no sentence
+   highlighted, and a focus mode that dims nothing.
+
+   `src/styles.test.ts` reads every stylesheet in this directory and fails if
+   a rule that a third party or a runtime switch depends on moves into a
+   layer.
+   ========================================================================== */
+
+/* The sentence being read aloud (feature 296).
+   Painted on the text layer's own runs rather than on an overlay above them:
+   the runs are already positioned exactly on the glyphs, at every zoom level
+   and every rotation, so a mark on a run lands on the words.
+
+   The wash sits over the canvas, because the text layer is above it — so the
+   glyph shows through the wash rather than being hidden by it. */
+.textLayer mark.narration-mark {
+  font: inherit;
+  color: transparent;
+  background-color: hsl(var(--accent) / 0.28);
+  border-radius: 2px;
+  /* A run that wraps across a line keeps the wash on both halves rather than
+     drawing one continuous block. */
+  box-decoration-break: clone;
+}
+
+/* The word being spoken (features 297, 298): the same wash, stronger, so the
+   eye can find the word inside the sentence it belongs to. */
+.textLayer mark.narration-word {
+  font: inherit;
+  color: transparent;
+  background-color: hsl(var(--accent) / 0.55);
+  border-radius: 2px;
+  box-decoration-break: clone;
+}
+
+/* The focus dim (feature 144): every paragraph but the one being read.
+
+   The dim is painted by the text layer and never by the canvas. The canvas
+   is aria-hidden and carries the painted glyphs — dimming the page box would
+   dim the paragraph the reader is reading along with everything else, and
+   dimming the canvas alone would leave the text layer's own selection
+   unfiltered.
+
+   The veil is the paper's own colour, because it covers the glyphs rather
+   than tinting them: what the reader sees is the unfocused text fading into
+   the page. An inverted or sepia page is a different paper, so the veil has
+   to follow it. */
+.textLayer span.narration-dimmed {
+  background-color: rgb(255 255 255 / 0.82);
+}
+
+.pdf-page-invert .textLayer span.narration-dimmed {
+  background-color: rgb(0 0 0 / 0.82);
+}
+
+.pdf-page-sepia .textLayer span.narration-dimmed {
+  background-color: rgb(250 244 226 / 0.82);
+}

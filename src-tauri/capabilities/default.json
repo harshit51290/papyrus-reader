@@ -1,0 +1,38 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capabilities for the main reader window.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-fullscreen",
+
+    {
+      "identifier": "dialog:allow-open",
+      "description": "Opening the file picker for PDF import."
+    },
+    {
+      "identifier": "dialog:allow-save",
+      "description": "Choosing where to write an exported notes or annotations file."
+    },
+
+    {
+      "identifier": "fs:allow-read-file",
+      "description": "Reading the bytes of a PDF the user chose in the file dialog."
+    },
+    "fs:allow-exists",
+    {
+      "identifier": "fs:allow-write-text-file",
+      "description": "Writing an exported notes, annotations or summary file the user named in the save dialog."
+    },
+
+    {
+      "identifier": "fs:scope",
+      "description": "A document reader must be able to read files the user explicitly picked, which may be anywhere on disk, and to write the one file the user named in the save dialog. The write permission is scoped to a single chosen path by the plugin; there is no create or delete permission, so this cannot modify or remove a user's files. Narrow this to $HOME/** plus the user's document directories if a stricter posture is wanted.",
+      "allow": [{ "path": "**" }]
+    },
+
+    "shell:allow-open"
+  ]
+}

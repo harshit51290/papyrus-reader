@@ -1,0 +1,84 @@
+/* ==========================================================================
+   The export formats panel — features 952, 954, 955, 960, 961, 975.
+
+   Deliberately OUTSIDE `@layer components`, like the PDF.js rules in
+   `index.css`. The classes here are switched on at runtime — the sheet is
+   only in the DOM once the reader has asked for it, and the print rules
+   fire on an attribute the panel sets while the sheet is printing — so a
+   Tailwind content scan finds none of them. Inside a layer, a production
+   build drops the rules and the feature looks simply absent: a sheet with
+   no monospace, and a print that prints the whole window instead of the
+   sheet.
+
+   `src/styles.test.ts` reads every stylesheet in this directory and fails
+   if a rule that a runtime switch depends on moves into a layer.
+   ========================================================================== */
+
+/* The sheet of marks (feature 955).
+
+   Monospace, because a sheet is a list of passages and their pages, and a
+   proportional font makes the columns ragged. The fixed height and the
+   scroll are what keep the panel from growing without bound when a book
+   carries two hundred highlights. */
+.interop-sheet {
+  max-height: 18rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.375rem;
+  background-color: hsl(var(--muted));
+  padding: 0.5rem 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  color: hsl(var(--foreground));
+}
+
+/* The worked example of the plugin API (feature 975).
+
+   The example is code, and code set in the reader's own face is code they
+   cannot copy without it breaking the line lengths they were checking. */
+.interop-code {
+  overflow: auto;
+  white-space: pre;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.375rem;
+  background-color: hsl(var(--muted));
+  padding: 0.5rem 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: hsl(var(--foreground));
+}
+
+/* One thing an export left out (feature 952). */
+.interop-issue {
+  border-left: 2px solid hsl(var(--border));
+  padding-left: 0.5rem;
+}
+
+/* Printing the sheet (feature 955).
+
+   The reader asked for the marks and not for the document, so everything
+   else on the page is hidden while the sheet prints. The attribute is set
+   on the root by the panel, and removed once the print dialog closes.
+
+   The sheet's own box is opened up: the scroll and the maximum height are
+   a screen affordance, and on paper they would cut the sheet off after the
+   first screenful. */
+@media print {
+  html[data-interop-printing='true'] .interop-print-hide {
+    display: none !important;
+  }
+
+  html[data-interop-printing='true'] .interop-sheet {
+    max-height: none;
+    overflow: visible;
+    border: none;
+    background-color: transparent;
+    padding: 0;
+    font-size: 11pt;
+    line-height: 1.4;
+  }
+}
