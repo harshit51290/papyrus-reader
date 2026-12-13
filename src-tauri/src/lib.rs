@@ -383,6 +383,8 @@ pub fn run() {
             commands::organise::organise_import_progress,
             commands::organise::organise_print_document,
             commands::organise::organise_share_document,
+            commands::system::system_save_update,
+            commands::system::system_install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Papyrus Reader");

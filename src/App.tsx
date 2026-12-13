@@ -19,6 +19,7 @@ import { AnalysisPanel } from '@/components/AnalysisPanel';
 import { ExportFormatsPanel } from '@/components/ExportFormatsPanel';
 import { Menu, X } from 'lucide-react';
 import { useCompactLayout } from '@/lib/mobileLayout';
+import { useAutoUpdate } from '@/lib/autoUpdate';
 import { usePrefs, applyThemeToDocument } from '@/store/prefs';
 import { useReader } from '@/store/reader';
 import { startNightModeSchedule, stopNightModeSchedule } from '@/store/appearance';
@@ -74,6 +75,7 @@ export default function App() {
    */
   const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
   const compact = useCompactLayout();
+  useAutoUpdate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const refreshRecent = useCallback(async () => {

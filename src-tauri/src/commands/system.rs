@@ -264,5 +264,27 @@ fn resolve_uri_inner(db: &Database, data_dir: &Path, uri: &str) -> AppResult<Pap
     system::resolve_papyrus_uri(db, data_dir, uri)
 }
 
+/// Save a downloaded update asset after checking its published sha256.
+#[tauri::command]
+pub fn system_save_update(
+    file_name: String,
+    bytes: Vec<u8>,
+    sha256: Option<String>,
+) -> CmdResult<crate::services::updates::SavedUpdate> {
+    crate::services::updates::save_update(
+        &system::resolve_data_dir(),
+        &file_name,
+        &bytes,
+        sha256.as_deref(),
+    )
+    .map_err(message)
+}
+
+/// Launch the saved Windows installer. Other platforms get a clear refusal.
+#[tauri::command]
+pub fn system_install_update(path: String) -> CmdResult<()> {
+    crate::services::updates::install_update(&path).map_err(message)
+}
+
 #[cfg(test)]
 mod tests;

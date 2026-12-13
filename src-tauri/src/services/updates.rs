@@ -1,0 +1,187 @@
+//! Safe local handling of a downloaded update asset.
+//!
+//! The network fetch happens in the webview, where the browser's TLS stack is
+//! available. This service receives the bytes, refuses a bad file name or a
+//! bad checksum, writes under the app's own data directory, and launches the
+//! installer only on Windows. An APK cannot be installed silently by a webview
+//! on Android: the phone owner confirms that install, and the app says so.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use crate::errors::{AppError, AppResult};
+
+/// Where downloaded assets are kept, inside the app's data directory.
+pub const UPDATE_SUBDIR: &str = "updates";
+
+/// What a saved asset looks like to the frontend.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct SavedUpdate {
+    pub path: String,
+    pub bytes: usize,
+}
+
+/// A file name we are willing to write: no separators, no traversal, a known
+/// installer extension. A release asset name is untrusted input.
+pub fn valid_asset_name(name: &str) -> bool {
+    if name.is_empty()
+        || name.len() > 120
+        || name.chars().any(|c| matches!(c, '/' | '\\' | '\0'))
+    {
+        return false;
+    }
+    if name.starts_with('.') || name.contains("..") {
+        return false;
+    }
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    {
+        return false;
+    }
+    name.to_ascii_lowercase().ends_with(".msi")
+        || name.to_ascii_lowercase().ends_with(".exe")
+        || name.to_ascii_lowercase().ends_with(".apk")
+}
+
+/// Lowercase hex sha256 of a byte slice.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Verify and save an update asset under `data_dir/updates`.
+///
+/// A checksum is optional only for older manifests that did not publish one;
+/// when it is present it must match exactly. Nothing outside the app's own
+/// directory can be written, whatever the release manifest says.
+pub fn save_update(
+    data_dir: &Path,
+    file_name: &str,
+    bytes: &[u8],
+    expected_sha256: Option<&str>,
+) -> AppResult<SavedUpdate> {
+    if !valid_asset_name(file_name) {
+        return Err(AppError::InvalidArgument(format!(
+            "{file_name:?} is not a safe release asset name"
+        )));
+    }
+    if let Some(expected) = expected_sha256 {
+        let expected = expected.trim().to_ascii_lowercase();
+        if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(AppError::InvalidArgument(
+                "the release checksum is not a sha256 hex string".to_string(),
+            ));
+        }
+        if sha256_hex(bytes) != expected {
+            return Err(AppError::InvalidArgument(
+                "the downloaded asset does not match its published checksum".to_string(),
+            ));
+        }
+    }
+    let directory = data_dir.join(UPDATE_SUBDIR);
+    std::fs::create_dir_all(&directory)?;
+    let path = directory.join(file_name);
+    std::fs::write(&path, bytes)?;
+    Ok(SavedUpdate {
+        path: path.to_string_lossy().into_owned(),
+        bytes: bytes.len(),
+    })
+}
+
+/// Launch a saved Windows installer quietly.
+///
+/// Other platforms return a clear refusal: a webview cannot install an APK on
+/// Android, and a macOS installer needs a different workflow. Reporting that
+/// is better than pretending the update succeeded.
+pub fn install_update(path: &str) -> AppResult<()> {
+    let file = Path::new(path);
+    if !file.is_file() {
+        return Err(AppError::InvalidArgument(
+            "the saved update asset no longer exists".to_string(),
+        ));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let name = file
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("");
+        if !valid_asset_name(name) || !(name.ends_with(".msi") || name.ends_with(".exe")) {
+            return Err(AppError::InvalidArgument(
+                "only a saved Windows installer can be launched automatically".to_string(),
+            ));
+        }
+        Command::new(file)
+            .args(["/quiet", "/norestart"])
+            .spawn()?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = Command::new(path);
+        Err(AppError::InvalidArgument(
+            "automatic install is available on Windows; open the download page on this platform"
+                .to_string(),
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("papyrus-updates-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn asset_names_accept_installers_and_refuse_traversal() {
+        assert!(valid_asset_name("Papyrus-Reader-1.0.0.msi"));
+        assert!(valid_asset_name("app_1.apk"));
+        assert!(!valid_asset_name("../evil.msi"));
+        assert!(!valid_asset_name("a/b.exe"));
+        assert!(!valid_asset_name(".hidden"));
+        assert!(!valid_asset_name("notes.txt"));
+    }
+
+    #[test]
+    fn checksum_is_a_known_sha256_hex() {
+        assert_eq!(
+            sha256_hex(b"hello"),
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        );
+    }
+
+    #[test]
+    fn saves_a_verified_asset_under_the_data_directory() {
+        let dir = temp_dir("save");
+        let bytes = b"installer bytes";
+        let expected = sha256_hex(bytes);
+        let saved = save_update(&dir, "app-1.msi", bytes, Some(&expected)).unwrap();
+        assert!(saved.path.contains("updates"));
+        assert_eq!(saved.bytes, bytes.len());
+        assert_eq!(std::fs::read(&saved.path).unwrap(), bytes);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn refuses_a_checksum_mismatch_and_an_unsafe_name() {
+        let dir = temp_dir("refuse");
+        assert!(save_update(&dir, "app.msi", b"x", Some(&"0".repeat(64))).is_err());
+        assert!(save_update(&dir, "../app.msi", b"x", None).is_err());
+        assert!(save_update(&dir, "app.msi", b"x", Some("nope")).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn refuses_to_launch_a_missing_asset() {
+        assert!(install_update("C:\\definitely\\missing\\app.msi").is_err());
+    }
+}

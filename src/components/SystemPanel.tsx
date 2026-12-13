@@ -16,6 +16,7 @@ import { LOG_LEVELS, LOG_LEVEL_LABELS, useSystem } from '@/store/system';
 import { formatBytes, formatMilliseconds, formatTimestamp, type LogLevel } from '@/lib/systemApi';
 import { RenderBenchmark } from '@/components/RenderBenchmark';
 import { IssueReportButton } from '@/components/IssueReportButton';
+import { UpdateCheckerButton } from '@/components/UpdateCheckerButton';
 
 /**
  * The system panel (features 991, 993, 1004-1011, 1027, 1030).
@@ -211,6 +212,7 @@ export function SystemPanel() {
           ))}
         </select>
 
+        <UpdateCheckerButton />
         <IssueReportButton />
 
         {state.logs.length === 0 ? (

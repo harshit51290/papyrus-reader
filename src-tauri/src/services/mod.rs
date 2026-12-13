@@ -29,3 +29,4 @@ pub mod study;
 pub mod studytools;
 pub mod system;
 pub mod tts;
+pub mod updates;
