@@ -154,7 +154,7 @@ export default function App() {
 
   return (
     <div
-      className={`app-shell layout-${layout} relative flex h-screen overflow-hidden bg-background text-foreground${
+      className={`app-shell layout-${layout} relative flex flex-col h-screen overflow-hidden bg-background text-foreground${
         compact ? ' app-compact' : ''
       }${sidebarOpen ? ' sidebar-open' : ''}`}
     >
@@ -182,16 +182,21 @@ export default function App() {
         </button>
       )}
 
-      <Sidebar />
+      {/* The panes share one row; the audio dock below them is a full-width
+          bar. Before this wrapper the dock was a row sibling of the reader and
+          took a full-height column on the right, squeezing the page. */}
+      <div className="flex min-h-0 flex-1">
+        <Sidebar />
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        {/*
-          The library is the app's home: the reader opens a book from it, so
-          it takes the main pane when no book is open. The reader's own empty
-          state lives inside the panel.
-        */}
-        {openDocument ? <ReaderSurface /> : <LibraryPanel />}
-      </main>
+        <main className="flex min-w-0 flex-1 flex-col">
+          {/*
+            The library is the app's home: the reader opens a book from it, so
+            it takes the main pane when no book is open. The reader's own empty
+            state lives inside the panel.
+          */}
+          {openDocument ? <ReaderSurface /> : <LibraryPanel />}
+        </main>
+      </div>
 
       {/*
         Features 2, 3: the recent list. Shown when no document is open,

@@ -53,6 +53,7 @@ import { SearchPanel } from '@/components/SearchPanel';
 import { ReadingModesBar } from '@/components/ReadingModesBar';
 import { indexDocumentText, searchDocument, type SearchHit } from '@/lib/api';
 import { resolveTint } from '@/lib/pageTint';
+import { useLayoutMode } from '@/lib/mobileLayout';
 // Features 36-39, 54, 62, 65. The margin/column choices, the page-wide
 // selection, and the session memory for selections.
 import { marginMetrics } from '@/lib/readingMargin';
@@ -374,7 +375,12 @@ export function ReaderSurface() {
     searchPanelOpen ||
     typographyPanelOpen ||
     analysisPanelOpen;
-  const showOutline = outline.length > 0 && sidebarWidth < 420 && !anotherToolPanelOpen;
+  // A medium or compact window cannot fit the outline beside the page and the
+  // search box without turning the PDF into a strip, so the outline waits for
+  // a wide window.
+  const layoutMode = useLayoutMode();
+  const showOutline =
+    outline.length > 0 && sidebarWidth < 420 && layoutMode === 'wide' && !anotherToolPanelOpen;
 
   // PDF.js hands back the text of every page it rendered; push it straight to
   // the Rust index so search works without a second parse in Rust.
