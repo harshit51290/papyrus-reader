@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { checkForUpdate, downloadFor, type UpdateCheck } from '@/lib/appUpdates';
 
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.2.0';
 
 function platform(): 'android' | 'windows' {
   return typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent)

@@ -18,7 +18,7 @@ import { isTauri } from '@/lib/narration';
 /** Remember which versions have already been announced, locally. */
 export const NOTIFIED_KEY = 'papyrus.notifiedUpdate';
 
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.2.0';
 
 /** True the first time a version is seen; storage failures do not repeat spam. */
 export function shouldNotify(version: string, stored: string | null): boolean {
