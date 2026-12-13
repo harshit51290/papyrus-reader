@@ -65,6 +65,18 @@ jobs:
         with:
           workspaces: src-tauri
 
+      # tauri::generate_context! reads frontendDist at compile time, so the
+      # Rust job needs a built frontend before clippy or tests can compile.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build frontend for the Rust context
+        run: npm run build
+
       # Linux needs the webkit2gtk system libraries that wry links against.
       - name: Install system dependencies
         run: |
