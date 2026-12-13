@@ -1,0 +1,53 @@
+/*
+ * UI polish from a window-size audit: panels that shrink with the window,
+ * comfortable hit targets, and no accidental horizontal scrollbar in the
+ * virtualised library grid. Desktop density stays useful; touch gets 44 px.
+ */
+
+.app-shell.layout-wide .w-96,
+.app-shell.layout-medium .w-96 {
+  width: clamp(17rem, 22vw, 24rem);
+}
+
+/* A narrower window gives the reading surface more room. */
+.app-shell.layout-medium .w-96 {
+  width: min(19rem, 30vw);
+}
+
+.app-shell.layout-medium .w-80 {
+  width: min(18rem, 30vw);
+}
+
+/* The library grid is virtualised with a computed width. Keep the scroll
+   container from growing a sideways scrollbar because of one rounding pixel. */
+.app-shell .scrollbar-slim.overflow-auto {
+  overflow-x: hidden;
+}
+
+.app-shell button,
+.app-shell [role='button'],
+.app-shell select {
+  min-height: 40px;
+}
+
+.app-shell button:has(svg),
+.app-shell [role='button']:has(svg) {
+  min-width: 40px;
+}
+
+@media (any-pointer: coarse) {
+  .app-shell button,
+  .app-shell [role='button'],
+  .app-shell select,
+  .app-shell input[type='checkbox'],
+  .app-shell input[type='radio'] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* Keyboard focus must never be invisible on a light or dark theme. */
+.app-shell :focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}

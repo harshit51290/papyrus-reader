@@ -445,10 +445,15 @@ export function engineAvailability(engine: EngineInfo): EngineAvailability {
       detail: `${engine.backend} on ${engine.provider}`,
     };
   }
+  const reason = engine.reason ?? 'the speech engine could not be loaded';
   return {
     usable: false,
     headline: 'Read aloud unavailable',
-    detail: engine.reason ?? 'the speech engine could not be loaded',
+    // "Not loaded yet" describes our laziness, not a problem the reader can
+    // fix. Say what to do instead.
+    detail: reason.includes('not been loaded')
+      ? 'Press play to load a local voice, or install eSpeak NG and a voice pack.'
+      : reason,
   };
 }
 

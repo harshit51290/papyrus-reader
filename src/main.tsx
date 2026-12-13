@@ -13,6 +13,7 @@ import './styles/narration.css';
 import './styles/navigation.css';
 import './styles/reader.css';
 import './styles/mobile.css';
+import './styles/ui-polish.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

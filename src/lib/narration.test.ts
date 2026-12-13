@@ -360,6 +360,16 @@ describe('engineAvailability', () => {
     expect(shown.detail).toBe('no text frontend is installed');
   });
 
+  it('turns "not loaded yet" into an action the reader can take', () => {
+    const shown = engineAvailability({
+      ...AVAILABLE_ENGINE,
+      available: false,
+      reason: 'the speech engine has not been loaded yet',
+    });
+    expect(shown.detail).toContain('Press play');
+    expect(shown.detail).not.toContain('not been loaded');
+  });
+
   it('still says something when the backend gave no reason at all', () => {
     const shown = engineAvailability({ ...AVAILABLE_ENGINE, available: false, reason: null });
     expect(shown.detail).toMatch(/could not be loaded/i);

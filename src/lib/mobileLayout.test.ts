@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COMPACT_BREAKPOINT,
   isCompactWidth,
+  layoutForWidth,
   MIN_TOUCH_TARGET_PX,
   touchTargetSize,
 } from '@/lib/mobileLayout';
@@ -21,6 +22,15 @@ describe('compact layout breakpoint', () => {
     expect(isCompactWidth(0)).toBe(false);
     expect(isCompactWidth(-1)).toBe(false);
     expect(isCompactWidth(Number.NaN)).toBe(false);
+  });
+});
+
+describe('window size classes', () => {
+  it('uses the same breakpoints for small, medium and wide windows', () => {
+    expect(layoutForWidth(540)).toBe('compact');
+    expect(layoutForWidth(900)).toBe('medium');
+    expect(layoutForWidth(1280)).toBe('wide');
+    expect(layoutForWidth(Number.NaN)).toBe('compact');
   });
 });
 

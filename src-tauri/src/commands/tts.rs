@@ -144,7 +144,7 @@ pub async fn tts_is_following() -> CmdResult<bool> {
 /// state the dock renders, not a failure the caller has to catch.
 #[tauri::command]
 pub async fn tts_engine_info() -> CmdResult<EngineInfo> {
-    Ok(tts::engine_info(runtime()))
+    Ok(tts::ensure_engine(runtime()))
 }
 
 /// The on-disk chunk cache's accounting (features 279, 280).

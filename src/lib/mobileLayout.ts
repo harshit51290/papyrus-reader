@@ -12,6 +12,17 @@ import { useEffect, useState } from 'react';
 /** Below this CSS width the reader treats the viewport as a phone. */
 export const COMPACT_BREAKPOINT = 768;
 
+/** Window-size classes used for adaptive desktop layout. */
+export type LayoutMode = 'compact' | 'medium' | 'wide';
+
+/** A small window gets one pane; a medium window gets a narrower side panel. */
+export function layoutForWidth(width: number): LayoutMode {
+  if (!Number.isFinite(width) || width <= 0) return 'compact';
+  if (width <= 640) return 'compact';
+  if (width <= 1007) return 'medium';
+  return 'wide';
+}
+
 /** True for a phone-sized width; rejects NaN and impossible values. */
 export function isCompactWidth(width: number): boolean {
   return Number.isFinite(width) && width > 0 && width < COMPACT_BREAKPOINT;
@@ -26,20 +37,24 @@ export function touchTargetSize(size: number): number {
   return Math.max(MIN_TOUCH_TARGET_PX, Math.round(size));
 }
 
-/** Track the viewport with matchMedia, with a safe value before it exists. */
-export function useCompactLayout(): boolean {
-  const [compact, setCompact] = useState(() =>
-    typeof window === 'undefined' ? false : isCompactWidth(window.innerWidth),
+/** Track the window size class, including narrow desktop windows. */
+export function useLayoutMode(): LayoutMode {
+  const [mode, setMode] = useState<LayoutMode>(() =>
+    typeof window === 'undefined' ? 'wide' : layoutForWidth(window.innerWidth),
   );
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const query = window.matchMedia(`(max-width: ${COMPACT_BREAKPOINT - 1}px)`);
-    const update = () => setCompact(query.matches);
+    if (typeof window === 'undefined') return;
+    const update = () => setMode(layoutForWidth(window.innerWidth));
     update();
-    query.addEventListener?.('change', update);
-    return () => query.removeEventListener?.('change', update);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
   }, []);
 
-  return compact;
+  return mode;
+}
+
+/** The phone-only boolean, kept for callers that only need compact or not. */
+export function useCompactLayout(): boolean {
+  return useLayoutMode() === 'compact';
 }

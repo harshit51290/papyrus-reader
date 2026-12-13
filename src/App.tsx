@@ -18,7 +18,7 @@ import { RecentFiles } from '@/components/RecentFiles';
 import { AnalysisPanel } from '@/components/AnalysisPanel';
 import { ExportFormatsPanel } from '@/components/ExportFormatsPanel';
 import { Menu, X } from 'lucide-react';
-import { useCompactLayout } from '@/lib/mobileLayout';
+import { useLayoutMode } from '@/lib/mobileLayout';
 import { useAutoUpdate } from '@/lib/autoUpdate';
 import { usePrefs, applyThemeToDocument } from '@/store/prefs';
 import { useReader } from '@/store/reader';
@@ -74,7 +74,8 @@ export default function App() {
    * reader gets back to the book they were reading.
    */
   const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
-  const compact = useCompactLayout();
+  const layout = useLayoutMode();
+  const compact = layout === 'compact';
   useAutoUpdate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -153,7 +154,7 @@ export default function App() {
 
   return (
     <div
-      className={`app-shell relative flex h-screen overflow-hidden bg-background text-foreground${
+      className={`app-shell layout-${layout} relative flex h-screen overflow-hidden bg-background text-foreground${
         compact ? ' app-compact' : ''
       }${sidebarOpen ? ' sidebar-open' : ''}`}
     >

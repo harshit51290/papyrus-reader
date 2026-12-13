@@ -6,7 +6,7 @@
 //! installer only on Windows. An APK cannot be installed silently by a webview
 //! on Android: the phone owner confirms that install, and the app says so.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use serde::Serialize;
@@ -27,10 +27,7 @@ pub struct SavedUpdate {
 /// A file name we are willing to write: no separators, no traversal, a known
 /// installer extension. A release asset name is untrusted input.
 pub fn valid_asset_name(name: &str) -> bool {
-    if name.is_empty()
-        || name.len() > 120
-        || name.chars().any(|c| matches!(c, '/' | '\\' | '\0'))
-    {
+    if name.is_empty() || name.len() > 120 || name.chars().any(|c| matches!(c, '/' | '\\' | '\0')) {
         return false;
     }
     if name.starts_with('.') || name.contains("..") {
@@ -115,9 +112,7 @@ pub fn install_update(path: &str) -> AppResult<()> {
                 "only a saved Windows installer can be launched automatically".to_string(),
             ));
         }
-        Command::new(file)
-            .args(["/quiet", "/norestart"])
-            .spawn()?;
+        Command::new(file).args(["/quiet", "/norestart"]).spawn()?;
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
@@ -133,9 +128,11 @@ pub fn install_update(path: &str) -> AppResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn temp_dir(label: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("papyrus-updates-{label}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("papyrus-updates-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

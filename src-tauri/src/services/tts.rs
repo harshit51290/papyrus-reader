@@ -498,6 +498,19 @@ pub fn engine_info(runtime: &NarrationRuntime) -> EngineInfo {
     engine_for(runtime)
 }
 
+/// Load the voice pack before reporting engine state to the dock.
+///
+/// The first `engine_info` call on a fresh app used to say "not loaded yet"
+/// even with a valid pack installed, because nothing had called
+/// `ensure_backend`. Loading here means the dock describes the machine, not
+/// the order in which the panels happened to mount.
+pub fn ensure_engine(runtime: &NarrationRuntime) -> EngineInfo {
+    if runtime.backend().is_none() && runtime.backend_error().is_none() {
+        let _ = runtime.ensure_backend(&data_dir());
+    }
+    runtime.engine_info()
+}
+
 /// The on-disk cache's accounting (features 279, 280).
 pub fn cache_stats(db: &Database) -> AppResult<NarrationCacheStats> {
     ChunkCache::new(db).stats()
