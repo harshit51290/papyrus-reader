@@ -363,7 +363,18 @@ export function ReaderSurface() {
 
   // Feature 85: the panel only appears once the reader pane is wide enough to
   // sit beside it without squeezing the page.
-  const showOutline = outline.length > 0 && sidebarWidth < 420;
+  // Only one tool panel beside the page at a time. Two of them used to sit
+  // side by side and squeeze the PDF into a narrow strip, which is worse than
+  // either panel on its own.
+  const anotherToolPanelOpen =
+    annotationsOpen ||
+    bookmarksOpen ||
+    notesOpen ||
+    propertiesOpen ||
+    searchPanelOpen ||
+    typographyPanelOpen ||
+    analysisPanelOpen;
+  const showOutline = outline.length > 0 && sidebarWidth < 420 && !anotherToolPanelOpen;
 
   // PDF.js hands back the text of every page it rendered; push it straight to
   // the Rust index so search works without a second parse in Rust.

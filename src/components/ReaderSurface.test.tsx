@@ -508,6 +508,30 @@ describe('ReaderSurface - Ctrl+F opens the find panel (feature 69)', () => {
   });
 });
 
+describe('ReaderSurface - one tool panel beside the page', () => {
+  const outline = [
+    { title: 'Chapter 1', page_number: 2, level: 0 },
+    { title: 'Chapter 2', page_number: 9, level: 0 },
+  ];
+
+  it('shows the outline when no other tool panel is open', () => {
+    drive(() => useReader.setState({ outline }));
+    renderToolbar();
+
+    expect(screen.getByLabelText('Table of contents')).toBeTruthy();
+  });
+
+  it('hides the outline while the search panel is open', () => {
+    drive(() => useReader.setState({ outline }));
+    drive(() => usePrefs.setState({ searchPanelOpen: true }));
+    renderToolbar();
+
+    // Two panels side by side squeezed the page into a narrow strip. The
+    // outline gives way to whichever tool the reader opened.
+    expect(screen.queryByLabelText('Table of contents')).toBeNull();
+  });
+});
+
 describe('ReaderSurface - saved selection (feature 65)', () => {
   it('remembers the passage the reader selected, per document', async () => {
     renderToolbar();
@@ -529,10 +553,9 @@ describe('ReaderSurface - saved selection (feature 65)', () => {
   });
 
   it('re-places a seeded saved selection once the page exists', async () => {
-    useSavedSelection.getState().save(
-      { documentId: 'd1', page: 1, text: 'The saved passage' },
-      1234,
-    );
+    useSavedSelection
+      .getState()
+      .save({ documentId: 'd1', page: 1, text: 'The saved passage' }, 1234);
 
     renderToolbar();
 

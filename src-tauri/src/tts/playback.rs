@@ -109,6 +109,15 @@ pub struct Player {
     sink: Sink,
 }
 
+// SAFETY: on macOS, cpal's property listener holds a boxed callback that is
+// not `Send`, which makes the audio stream `!Send`. The stream and sink are
+// only reached through the runtime's `Mutex`, from Tauri commands; CoreAudio's
+// listener runs on its own thread and never touches these fields. The global
+// runtime needs `Send + Sync` to be shared with those commands.
+#[allow(clippy::non_send_fields_in_send_ty)]
+unsafe impl Send for Player {}
+unsafe impl Sync for Player {}
+
 impl Player {
     /// Opens the default output device.
     ///
