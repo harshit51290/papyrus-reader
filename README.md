@@ -1,6 +1,11 @@
 # Papyrus Reader
 
 Cross-platform, offline-first PDF reader with audiobook narration, a built-in
+
+**Website:** https://harshit51290.github.io/papyrus-reader/ · **Repository:** https://github.com/harshit51290/papyrus-reader
+
+**Reporting an issue:** open Settings → System → Log → _Build issue report_, then _Copy report_. The report is generated locally, redacts emails, home directories and tokens, and is never uploaded. Paste it into a GitHub issue together with what you expected and what happened. A local install id at the bottom lets us match repeat reports without identifying you.
+
 | Rust core (Tauri 2 shell, DB, services, commands) | 1,123 tests, clippy clean, fmt clean |
 | Frontend (shell, stores, viewer, panels) | 2,889 tests across 151 files |
 | Browser suite (Playwright, real Chromium) | 131 tests |
