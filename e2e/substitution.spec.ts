@@ -320,13 +320,16 @@ test.describe('text layer with a substituted font', () => {
       for (const edge of ['left', 'right'] as const) {
         // One tolerance, plus the whole-pixel quantisation of the ink scan: two
         // documents that are both perfectly aligned can still disagree by a
-        // pixel on an edge purely from where a glyph rounds.
+        // pixel on an edge purely from where a glyph rounds. Linux rasterises
+        // substituted fonts with a different hinting pass from Windows and
+        // macOS, so it gets one more pixel of slack.
+        const platformSlack = process.platform === 'linux' ? 2 : 1;
         const drift = Math.abs(Math.abs(row.deltas[edge]) - Math.abs(base.deltas[edge]));
         expect(
           drift,
           `page ${row.page} ${edge} edge is ${row.deltas[edge].toFixed(2)}px from the painted ` +
             `glyphs, against ${base.deltas[edge].toFixed(2)}px for the un-substituted control`,
-        ).toBeLessThanOrEqual(TOLERANCE + 1);
+        ).toBeLessThanOrEqual(TOLERANCE + platformSlack);
       }
     }
   });
