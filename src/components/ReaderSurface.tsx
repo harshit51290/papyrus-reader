@@ -1042,7 +1042,9 @@ export function ReaderSurface() {
     <div className="flex min-h-0 flex-1 flex-col">
       <header
         className={[
-          'flex items-center gap-2 border-b border-border px-3 py-2',
+          // The toolbar has more controls than a narrow window can show.
+          // Scroll it sideways instead of clipping the last group.
+          'flex items-center gap-2 overflow-x-auto border-b border-border px-3 py-2',
           // Feature 897: the toolbar at the bottom rather than the top. The
           // border moves with it, or a line is drawn above a toolbar that is
           // now at the bottom of the window.
@@ -1846,7 +1848,7 @@ export function ReaderSurface() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search this documentâ€¦"
+              placeholder="Search this document"
               className="w-full rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground"
             />
             {/*

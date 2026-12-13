@@ -110,7 +110,7 @@ export function AudioDock() {
       // jump to, and it needs an accessible name that says what it is for.
       role="region"
       aria-label="Read aloud"
-      className="flex items-center gap-3 border-t border-border bg-surface px-4 py-2 text-sm"
+      className="flex shrink-0 items-center gap-3 border-t border-border bg-surface px-4 py-2 text-sm"
     >
       {/* Features 251-254: play, pause, resume and stop — the dock's transport. */}
       <button
