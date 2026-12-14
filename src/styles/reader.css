@@ -31,6 +31,15 @@
    Under reduced motion the wrapper never sets it, so nothing here animates:
    a page turn is motion, and motion is what the reader asked not to see.
    -------------------------------------------------------------------------- */
+/* The surface below this wrapper measures itself with `h-full`. Without a
+   definite height here, that resolves to the page's own content height: the
+   page stops scrolling, grows past the window, and pushes the audio dock
+   out of view. Fill the reading surface so the scroll container is bounded. */
+.reader-page-transition {
+  height: 100%;
+  min-height: 0;
+}
+
 .reader-page-transition[data-reader-turning='true'] {
   will-change: opacity, transform;
 }
