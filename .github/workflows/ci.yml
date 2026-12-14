@@ -146,10 +146,6 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # ort's prebuilt macOS library is built against the 13.4 SDK and
-          # uses ___isPlatformVersionAtLeast. Linking with the older default
-          # deployment target leaves that symbol undefined on arm64.
-          MACOSX_DEPLOYMENT_TARGET: '13.4'
         with:
           args: --no-bundle
 
