@@ -61,7 +61,7 @@ export function ReadingModesBar({
     <div
       role="group"
       aria-label="Reading modes"
-      className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border px-3 py-1.5 text-xs"
+      className="reader-chrome flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border px-3 py-1.5 text-xs"
     >
       {/*
         A toggle rather than a checkbox: the mode is on or off, and the

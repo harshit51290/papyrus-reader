@@ -13,6 +13,8 @@ import {
   ChevronDown,
   Columns3,
   Expand,
+  Eye,
+  EyeOff,
   FileText,
   Grid3x3,
   Headphones,
@@ -211,6 +213,8 @@ export function ReaderSurface() {
     setTypographyPanelOpen,
     windowMode,
     setWindowMode,
+    chromeMode,
+    setChromeMode,
     statusBarOpen,
     clockInStatusBar,
     batteryInStatusBar,
@@ -1044,7 +1048,7 @@ export function ReaderSurface() {
         className={[
           // The toolbar has more controls than a narrow window can show.
           // Scroll it sideways instead of clipping the last group.
-          'flex items-center gap-2 overflow-x-auto border-b border-border px-3 py-2',
+          'toolbar-scroll reader-chrome flex items-center gap-2 overflow-x-auto border-b border-border px-3 py-2',
           // Feature 897: the toolbar at the bottom rather than the top. The
           // border moves with it, or a line is drawn above a toolbar that is
           // now at the bottom of the window.
@@ -1054,6 +1058,39 @@ export function ReaderSurface() {
         <h1 className="min-w-0 truncate text-sm font-medium">{document.title}</h1>
 
         <div className="flex items-center gap-1">
+          {/* Progressive disclosure: search and the interface itself stay out
+              of the way until asked. Ctrl+F does the same as the search
+              toggle; the hide-interface toggle is the zen chrome mode, which
+              reveals on mouse move (ChromeReveal). */}
+          <IconButton
+            onClick={() => {
+              const next = !searchPanelOpen;
+              setSearchPanelOpen(next);
+              if (next) {
+                window.setTimeout(
+                  () => window.document.getElementById('reader-search')?.focus(),
+                  0,
+                );
+              }
+            }}
+            pressed={searchPanelOpen}
+            label="Search in document"
+            title="Search in document (Ctrl+F)"
+          >
+            <ScanSearch className="h-4 w-4" aria-hidden />
+          </IconButton>
+          <IconButton
+            onClick={() => setChromeMode(chromeMode === 'zen' ? 'normal' : 'zen')}
+            pressed={chromeMode === 'zen'}
+            label={chromeMode === 'zen' ? 'Show interface' : 'Hide interface and focus on reading'}
+            title={chromeMode === 'zen' ? 'Show interface' : 'Hide interface and focus on reading'}
+          >
+            {chromeMode === 'zen' ? (
+              <Eye className="h-4 w-4" aria-hidden />
+            ) : (
+              <EyeOff className="h-4 w-4" aria-hidden />
+            )}
+          </IconButton>
           <IconButton
             onClick={() => jumpSection(-1)}
             disabled={
@@ -1761,7 +1798,7 @@ export function ReaderSurface() {
         Features 24, 27. The slider's value is the page, and the preview shows
         the page under the pointer before the reader lets go.
       */}
-      <div className="border-b border-border px-3 py-1.5">
+      <div className="reader-chrome border-b border-border px-3 py-1.5">
         <PageScrubber
           page={page}
           pageCount={pageCount}
@@ -1772,7 +1809,7 @@ export function ReaderSurface() {
       </div>
 
       {/* Feature 83: where you are in the document. */}
-      {trail.length > 0 && (
+      {trail.length > 0 && layoutMode === 'wide' && (
         <nav aria-label="Current section" className="border-b border-border px-3 py-1.5">
           <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             {trail.map((entry, i) => (
@@ -1839,128 +1876,135 @@ export function ReaderSurface() {
 
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col">
-          <div className="border-b border-border px-3 py-2">
-            <label className="sr-only" htmlFor="reader-search">
-              Search this document
-            </label>
-            <input
-              id="reader-search"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search this document"
-              className="w-full rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground"
-            />
-            {/*
+          {searchPanelOpen && (
+            <div className="border-b border-border px-3 py-2">
+              <label className="sr-only" htmlFor="reader-search">
+                Search this document
+              </label>
+              <input
+                id="reader-search"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search this document"
+                className="w-full rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground"
+              />
+              {/*
               Features 73-76: the options the reader can see. The scope is a
               select because it is one of three, not a pair of toggles.
             */}
-            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-              <label className="flex items-center gap-1">
-                <input
-                  type="checkbox"
-                  checked={searchOptions.caseSensitive}
-                  onChange={(e) =>
-                    setSearchOptions({ ...searchOptions, caseSensitive: e.target.checked })
-                  }
-                />
-                Match case
-              </label>
-              <label className="flex items-center gap-1">
-                <input
-                  type="checkbox"
-                  checked={searchOptions.wholeWord}
-                  onChange={(e) =>
-                    setSearchOptions({ ...searchOptions, wholeWord: e.target.checked })
-                  }
-                />
-                Whole word
-              </label>
-              <label className="flex items-center gap-1">
-                <input
-                  type="checkbox"
-                  checked={searchOptions.regex}
-                  onChange={(e) => setSearchOptions({ ...searchOptions, regex: e.target.checked })}
-                />
-                Regular expression
-              </label>
-              <label className="flex items-center gap-1">
-                <span className="sr-only">Search scope</span>
-                <select
-                  value={searchOptions.scope}
-                  onChange={(e) =>
-                    setSearchOptions({ ...searchOptions, scope: parseSearchScope(e.target.value) })
-                  }
-                  className="rounded-md border border-border bg-surface px-1.5 py-0.5 text-xs text-foreground"
-                >
-                  <option value="page">This page</option>
-                  <option value="document">This document</option>
-                  <option value="library">The whole library</option>
-                </select>
-              </label>
-            </div>
-            {query.trim().length > 0 && (
-              <>
-                <SearchStatus
-                  hits={hits}
-                  isIndexing={isIndexing}
-                  indexedPages={indexedPages}
-                  onGoToPage={setPage}
-                  activePage={page}
-                />
+              <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                <label className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={searchOptions.caseSensitive}
+                    onChange={(e) =>
+                      setSearchOptions({ ...searchOptions, caseSensitive: e.target.checked })
+                    }
+                  />
+                  Match case
+                </label>
+                <label className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={searchOptions.wholeWord}
+                    onChange={(e) =>
+                      setSearchOptions({ ...searchOptions, wholeWord: e.target.checked })
+                    }
+                  />
+                  Whole word
+                </label>
+                <label className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={searchOptions.regex}
+                    onChange={(e) =>
+                      setSearchOptions({ ...searchOptions, regex: e.target.checked })
+                    }
+                  />
+                  Regular expression
+                </label>
+                <label className="flex items-center gap-1">
+                  <span className="sr-only">Search scope</span>
+                  <select
+                    value={searchOptions.scope}
+                    onChange={(e) =>
+                      setSearchOptions({
+                        ...searchOptions,
+                        scope: parseSearchScope(e.target.value),
+                      })
+                    }
+                    className="rounded-md border border-border bg-surface px-1.5 py-0.5 text-xs text-foreground"
+                  >
+                    <option value="page">This page</option>
+                    <option value="document">This document</option>
+                    <option value="library">The whole library</option>
+                  </select>
+                </label>
+              </div>
+              {query.trim().length > 0 && (
+                <>
+                  <SearchStatus
+                    hits={hits}
+                    isIndexing={isIndexing}
+                    indexedPages={indexedPages}
+                    onGoToPage={setPage}
+                    activePage={page}
+                  />
 
-                {/*
+                  {/*
                   Features 70, 71, 78. A row of numbered chips: the reader can
                   see "9 of 40" without counting.
                 */}
-                <div className="mt-1 flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={handlePreviousHit}
-                    disabled={hits.length === 0}
-                    aria-label="Previous match"
-                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-                  >
-                    <ChevronUp className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleNextHit}
-                    disabled={hits.length === 0}
-                    aria-label="Next match"
-                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-                  >
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                  <span className="text-[10px] tabular-nums text-muted-foreground">
-                    {hits.length === 0 ? '0 of 0' : `${activeHit + 1} of ${hits.length}`}
-                  </span>
-                  <ul className="ml-1 flex flex-wrap gap-1">
-                    {searchChips(hits, activeHit).map((chip) => (
-                      <li key={`${chip.page}-${chip.index}`}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveHit(chip.index - 1);
-                            setPage(chip.page);
-                          }}
-                          aria-current={chip.active ? 'true' : undefined}
-                          className={[
-                            'rounded border px-1.5 py-0.5 text-[10px] tabular-nums transition-colors',
-                            chip.active
-                              ? 'border-accent bg-accent/10 text-accent'
-                              : 'border-border hover:border-muted-foreground/50 hover:text-foreground',
-                          ].join(' ')}
-                        >
-                          {chip.index}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </>
-            )}
-          </div>
+                  <div className="mt-1 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={handlePreviousHit}
+                      disabled={hits.length === 0}
+                      aria-label="Previous match"
+                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                    >
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextHit}
+                      disabled={hits.length === 0}
+                      aria-label="Next match"
+                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                    >
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                    <span className="text-[10px] tabular-nums text-muted-foreground">
+                      {hits.length === 0 ? '0 of 0' : `${activeHit + 1} of ${hits.length}`}
+                    </span>
+                    <ul className="ml-1 flex flex-wrap gap-1">
+                      {searchChips(hits, activeHit).map((chip) => (
+                        <li key={`${chip.page}-${chip.index}`}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveHit(chip.index - 1);
+                              setPage(chip.page);
+                            }}
+                            aria-current={chip.active ? 'true' : undefined}
+                            className={[
+                              'rounded border px-1.5 py-0.5 text-[10px] tabular-nums transition-colors',
+                              chip.active
+                                ? 'border-accent bg-accent/10 text-accent'
+                                : 'border-border hover:border-muted-foreground/50 hover:text-foreground',
+                            ].join(' ')}
+                          >
+                            {chip.index}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           <div
             ref={surfaceRef}
@@ -2213,6 +2257,7 @@ function IconButton({
   label,
   title,
   disabled,
+  pressed,
   className = '',
 }: {
   children: React.ReactNode;
@@ -2221,6 +2266,8 @@ function IconButton({
   /** Extra hover text; the accessible name is `label`. */
   title?: string;
   disabled?: boolean;
+  /** When set, the button is a toggle and announces its pressed state. */
+  pressed?: boolean;
   className?: string;
 }) {
   return (
@@ -2229,6 +2276,7 @@ function IconButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
+      aria-pressed={pressed}
       title={title}
       className={`rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 ${className}`}
     >

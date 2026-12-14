@@ -380,6 +380,7 @@ describe('ReaderSurface - backslash cycles the layout (features 6, 7, 9)', () =>
 
   it('is ignored while the reader is typing in a field', async () => {
     const user = userEvent.setup();
+    drive(() => usePrefs.setState({ searchPanelOpen: true }));
     renderToolbar();
 
     const search = screen.getByLabelText('Search this document');
@@ -477,6 +478,7 @@ describe('ReaderSurface - Ctrl+A selects the page (feature 54)', () => {
   });
 
   it('is not stolen when the reader is typing in the search box', () => {
+    drive(() => usePrefs.setState({ searchPanelOpen: true }));
     renderToolbar();
     window.getSelection()?.removeAllRanges();
 
@@ -505,6 +507,29 @@ describe('ReaderSurface - Ctrl+F opens the find panel (feature 69)', () => {
     fireEvent.keyDown(window, { key: 'f', metaKey: true });
 
     expect(usePrefs.getState().searchPanelOpen).toBe(true);
+  });
+});
+
+describe('ReaderSurface - calm chrome: search and interface on request', () => {
+  it('keeps the search row hidden until the toggle opens it', () => {
+    renderToolbar();
+    expect(screen.queryByLabelText('Search this document')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search in document' }));
+
+    expect(usePrefs.getState().searchPanelOpen).toBe(true);
+    expect(screen.getByLabelText('Search this document')).toBeTruthy();
+  });
+
+  it('hides the interface into zen chrome and brings it back', () => {
+    drive(() => usePrefs.setState({ chromeMode: 'normal' }));
+    renderToolbar();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide interface and focus on reading' }));
+    expect(usePrefs.getState().chromeMode).toBe('zen');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show interface' }));
+    expect(usePrefs.getState().chromeMode).toBe('normal');
   });
 });
 

@@ -51,3 +51,20 @@
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
 }
+
+/* The toolbar scrolls sideways on a narrow window. Its scrollbar used to be
+   a loud grey bar under the controls; hide it and let the edge fade say
+   there is more. Scrolling still works with wheel-over-shift and drag. */
+.app-shell .toolbar-scroll {
+  scrollbar-width: none;
+}
+
+.app-shell .toolbar-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Calm hierarchy: secondary readouts give way to the page first. */
+.app-shell.layout-compact [data-reading-words],
+.app-shell.layout-compact [data-reading-time] {
+  display: none;
+}
