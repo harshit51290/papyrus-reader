@@ -508,6 +508,19 @@ describe('ReaderSurface - Ctrl+F opens the find panel (feature 69)', () => {
   });
 });
 
+describe('ReaderSurface - page count comes from the loaded document', () => {
+  it('corrects the store when the viewer reports the real page count', () => {
+    renderToolbar();
+    expect(useReader.getState().pageCount).toBe(412);
+
+    const onLoaded = lastViewerProps.onLoaded as (count: number) => void;
+    expect(typeof onLoaded).toBe('function');
+    act(() => onLoaded(208));
+
+    expect(useReader.getState().pageCount).toBe(208);
+  });
+});
+
 describe('ReaderSurface - one tool panel beside the page', () => {
   const outline = [
     { title: 'Chapter 1', page_number: 2, level: 0 },

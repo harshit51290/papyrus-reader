@@ -2023,6 +2023,10 @@ export function ReaderSurface() {
                 onToggleThumbnails={toggleThumbnails}
                 onThumbnailResize={setThumbnailWidth}
                 onZoomResolved={handleZoomResolved}
+                // The library row can carry a stale or zero page count. PDF.js
+                // knows the truth once the document loads, so correct the
+                // store here; next-page and the scrubber read it from there.
+                onLoaded={(count) => useReader.setState({ pageCount: count })}
                 // Feature 36: the gap between pages, from the margin choice.
                 pageGapPx={marginGapPx}
                 onTextExtracted={handleText}
