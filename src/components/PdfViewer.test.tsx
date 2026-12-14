@@ -326,9 +326,15 @@ describe('PdfViewer — fit arithmetic per layout (features 15, 16)', () => {
   // decisions are asserted relative to each other. jsdom cannot prove geometry;
   // e2e/viewer.spec.ts pins the real numbers in Chromium.
   const lastZoom = async (props: Parameters<typeof renderViewer>[0]): Promise<number> => {
-    const { onZoomResolved } = await renderViewer(props);
+    const { onZoomResolved, unmount } = await renderViewer(props);
+    // The zoom callback lands after the first paint. Wait for it instead of
+    // reading an empty call list, and unmount so measurements from one layout
+    // cannot leak into the next one on a slow runner.
+    await waitFor(() => expect(onZoomResolved).toHaveBeenCalled());
     const calls = vi.mocked(onZoomResolved).mock.calls;
-    return calls[calls.length - 1]?.[0] as number;
+    const zoom = calls[calls.length - 1]?.[0] as number;
+    unmount();
+    return zoom;
   };
 
   const single = { kind: 'page' as const, spread: false, rtl: false };
