@@ -185,7 +185,7 @@ export default function App() {
       {/* The panes share one row; the audio dock below them is a full-width
           bar. Before this wrapper the dock was a row sibling of the reader and
           took a full-height column on the right, squeezing the page. */}
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <Sidebar />
 
         <main className="flex min-w-0 flex-1 flex-col">

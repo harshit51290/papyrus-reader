@@ -94,11 +94,48 @@ pub struct PdfInfo {
 ///
 /// Returns `None` for absent, non-textual, or blank values, so callers never
 /// have to distinguish "missing" from "empty".
+/// Decode a PDF string that carries a UTF-16 byte-order mark. Returns `None`
+/// when there is no BOM or the remaining bytes are not whole code units.
+fn decode_utf16_bom(bytes: &[u8]) -> Option<String> {
+    let (big_endian, rest) = if bytes.starts_with(&[0xFE, 0xFF]) {
+        (true, &bytes[2..])
+    } else if bytes.starts_with(&[0xFF, 0xFE]) {
+        (false, &bytes[2..])
+    } else {
+        return None;
+    };
+    if rest.len() % 2 != 0 {
+        return None;
+    }
+    let units: Vec<u16> = rest
+        .chunks_exact(2)
+        .map(|pair| {
+            if big_endian {
+                u16::from_be_bytes([pair[0], pair[1]])
+            } else {
+                u16::from_le_bytes([pair[0], pair[1]])
+            }
+        })
+        .collect();
+    String::from_utf16(&units).ok()
+}
+
 fn string_field(dict: &lopdf::Dictionary, key: &[u8]) -> Option<String> {
     let value = dict.get(key).ok()?;
 
     let text = match value {
-        lopdf::Object::String(..) => value.as_string().ok()?.into_owned(),
+        lopdf::Object::String(bytes, _) => {
+            let decoded = value.as_string().ok()?.into_owned();
+            // Some producers mark a UTF-16 string with a BOM but lopdf still
+            // hands back its raw bytes. The result is full of NULs and
+            // replacement characters, which showed up as gibberish in the
+            // contents panel. Decode the BOM form directly in that case.
+            if decoded.contains('\0') || decoded.contains('\u{FFFD}') {
+                decode_utf16_bom(bytes).unwrap_or(decoded)
+            } else {
+                decoded
+            }
+        }
         lopdf::Object::Name(bytes) => String::from_utf8_lossy(bytes).into_owned(),
         _ => return None,
     };
@@ -406,6 +443,24 @@ fn resolve_destination_page(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn utf16_with_a_bom_decodes_without_nul_characters() {
+        let title = "Excerpt from A Past Outside of Time";
+        let units: Vec<u16> = title.encode_utf16().collect();
+        let mut bytes = vec![0xFE, 0xFF];
+        for unit in units {
+            bytes.extend_from_slice(&unit.to_be_bytes());
+        }
+        assert_eq!(decode_utf16_bom(&bytes).as_deref(), Some(title));
+
+        let mut little = vec![0xFF, 0xFE];
+        for unit in title.encode_utf16() {
+            little.extend_from_slice(&unit.to_le_bytes());
+        }
+        assert_eq!(decode_utf16_bom(&little).as_deref(), Some(title));
+        assert_eq!(decode_utf16_bom(b"plain ascii"), None);
+    }
 
     /// Builds a PDF whose outline is:
     ///
