@@ -1,4 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import toast from 'react-hot-toast';
 import {
   AlignJustify,
@@ -51,6 +61,49 @@ import { useBookmarks } from '@/store/bookmarks';
 const PdfViewer = lazy(() =>
   import('@/components/PdfViewer').then((m) => ({ default: m.PdfViewer })),
 );
+import { PdfViewerLoadError, PdfViewerLoadingFallback } from '@/components/PdfViewerFallback';
+
+/**
+ * The viewer's own boundary: if the lazy chunk fails to load, the reader
+ * shows a calm retry surface here instead of taking the whole app down.
+ * Opening another document (a new `resetKey`) clears the failure.
+ */
+class PdfViewerBoundary extends Component<
+  { resetKey: unknown; children: ReactNode },
+  { failed: boolean; resetKey: unknown }
+> {
+  state = { failed: false, resetKey: this.props.resetKey };
+
+  static getDerivedStateFromProps(
+    props: { resetKey: unknown },
+    state: { failed: boolean; resetKey: unknown },
+  ) {
+    if (state.failed && props.resetKey !== state.resetKey) {
+      return { failed: false, resetKey: props.resetKey };
+    }
+    return null;
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    // The fallback surface carries the plain-words explanation and retry.
+  }
+
+  render(): ReactNode {
+    if (this.state.failed) {
+      return (
+        <PdfViewerLoadError
+          title="The reader could not be loaded"
+          message="Part of the reader could not be loaded. Please try again in a moment."
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
 import { OutlinePanel } from '@/components/OutlinePanel';
 import { SelectionToolbar } from '@/components/SelectionToolbar';
 import { AnnotationPanel } from '@/components/AnnotationPanel';
@@ -2105,39 +2158,41 @@ export function ReaderSurface() {
               reducedMotion={reducedMotion}
               pageKey={page}
             >
-              <Suspense fallback={null}>
-                <PdfViewer
-                  source={source}
-                  page={page}
-                  zoom={zoom}
-                  layout={layout}
-                  rotation={rotation}
-                  autoRotate={autoRotate}
-                  fitMode={fitMode}
-                  thumbnailsOpen={thumbnailsOpen}
-                  minimapOpen={minimapOpen}
-                  thumbnailWidth={thumbnailWidth}
-                  tint={tint}
-                  annotationsByPage={annotationsByPageMap}
-                  annotationCountsByPage={annotationsByPage}
-                  bookmarkCountsByPage={bookmarksByPage}
-                  highlightsByPage={marksByPage}
-                  wordHighlightsByPage={wordMarksByPage}
-                  focusParagraphByPage={focusParagraphsByPage}
-                  onTextMap={handleTextMap}
-                  selectedAnnotationId={selectedAnnotationId}
-                  onToggleThumbnails={toggleThumbnails}
-                  onThumbnailResize={setThumbnailWidth}
-                  onZoomResolved={handleZoomResolved}
-                  onLoaded={handleLoaded}
-                  pageGapPx={marginGapPx}
-                  onTextExtracted={handleText}
-                  onPageVisible={handlePageVisible}
-                  onNavigatePage={setPage}
-                  onOpenPageFromOverview={openPageFromOverview}
-                  onLeaveOverview={leaveOverview}
-                />
-              </Suspense>
+              <PdfViewerBoundary resetKey={source}>
+                <Suspense fallback={<PdfViewerLoadingFallback />}>
+                  <PdfViewer
+                    source={source}
+                    page={page}
+                    zoom={zoom}
+                    layout={layout}
+                    rotation={rotation}
+                    autoRotate={autoRotate}
+                    fitMode={fitMode}
+                    thumbnailsOpen={thumbnailsOpen}
+                    minimapOpen={minimapOpen}
+                    thumbnailWidth={thumbnailWidth}
+                    tint={tint}
+                    annotationsByPage={annotationsByPageMap}
+                    annotationCountsByPage={annotationsByPage}
+                    bookmarkCountsByPage={bookmarksByPage}
+                    highlightsByPage={marksByPage}
+                    wordHighlightsByPage={wordMarksByPage}
+                    focusParagraphByPage={focusParagraphsByPage}
+                    onTextMap={handleTextMap}
+                    selectedAnnotationId={selectedAnnotationId}
+                    onToggleThumbnails={toggleThumbnails}
+                    onThumbnailResize={setThumbnailWidth}
+                    onZoomResolved={handleZoomResolved}
+                    onLoaded={handleLoaded}
+                    pageGapPx={marginGapPx}
+                    onTextExtracted={handleText}
+                    onPageVisible={handlePageVisible}
+                    onNavigatePage={setPage}
+                    onOpenPageFromOverview={openPageFromOverview}
+                    onLeaveOverview={leaveOverview}
+                  />
+                </Suspense>
+              </PdfViewerBoundary>
             </PageTransition>
           </div>
         </div>

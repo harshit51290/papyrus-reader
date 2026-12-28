@@ -105,7 +105,9 @@ export function OverviewGrid({
       const px = (v: string) => Number.parseFloat(v) || 0;
       const width = Math.max(0, el.clientWidth - px(style.paddingLeft) - px(style.paddingRight));
       const height = Math.max(0, el.clientHeight - px(style.paddingTop) - px(style.paddingBottom));
-      setArea((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+      setArea((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height },
+      );
     };
     measure();
     if (typeof ResizeObserver === 'undefined') {
@@ -440,7 +442,7 @@ function Cell({
           />
         ) : (
           <div
-            className="w-full animate-pulse rounded-sm bg-muted"
+            className="w-full rounded-sm bg-muted"
             style={{ width: tileWidth, height: tileHeight }}
             aria-hidden
           />

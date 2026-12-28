@@ -1,5 +1,12 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { openDocument } from '@/lib/pdf';
+import {
+  describePdfOpenError,
+  isPlausiblePageCount,
+  MAX_PLAUSIBLE_PAGE_COUNT,
+  openDocument,
+  PdfOpenError,
+  pdfOpenErrorKind,
+} from '@/lib/pdf';
 
 /**
  * Regression tests for the PDF.js buffer-transfer contract.
@@ -96,5 +103,65 @@ describe('openDocument', () => {
     await openDocument({ data: new Uint8Array([1]) });
     const opts = getDocumentMock.mock.calls[0][0] as { disableStream: boolean };
     expect(opts.disableStream).toBe(true);
+  });
+});
+
+describe('open-failure classification', () => {
+  it('accepts plausible page counts and refuses absurd ones', () => {
+    expect(isPlausiblePageCount(1)).toBe(true);
+    expect(isPlausiblePageCount(500)).toBe(true);
+    expect(isPlausiblePageCount(MAX_PLAUSIBLE_PAGE_COUNT)).toBe(true);
+    expect(isPlausiblePageCount(MAX_PLAUSIBLE_PAGE_COUNT + 1)).toBe(false);
+    expect(isPlausiblePageCount(0)).toBe(false);
+    expect(isPlausiblePageCount(-3)).toBe(false);
+    expect(isPlausiblePageCount(2.5)).toBe(false);
+    expect(isPlausiblePageCount(Number.NaN)).toBe(false);
+    expect(isPlausiblePageCount('12')).toBe(false);
+    expect(isPlausiblePageCount(null)).toBe(false);
+    expect(isPlausiblePageCount(undefined)).toBe(false);
+  });
+
+  it('carries its kind and a plain message on PdfOpenError', () => {
+    const err = new PdfOpenError('empty');
+    expect(err).toBeInstanceOf(Error);
+    expect(err.name).toBe('PdfOpenError');
+    expect(err.kind).toBe('empty');
+    expect(err.message.toLowerCase()).toContain('empty');
+    expect(pdfOpenErrorKind(err)).toBe('empty');
+  });
+
+  it('recognizes a password-protected document', () => {
+    expect(pdfOpenErrorKind(new Error('Password required to open the document'))).toBe('encrypted');
+    expect(describePdfOpenError(new Error('password-protected'))).toContain('password');
+  });
+
+  it('treats load and cancellation failures as reader-unavailable, not damage', () => {
+    const cancelled = Object.assign(new Error('Rendering cancelled'), {
+      name: 'RenderingCancelledException',
+    });
+    expect(pdfOpenErrorKind(cancelled)).toBe('unavailable');
+    expect(pdfOpenErrorKind(new Error('Failed to fetch dynamically imported module'))).toBe(
+      'unavailable',
+    );
+  });
+
+  it('falls back to damaged for anything unrecognized, in plain words', () => {
+    expect(pdfOpenErrorKind(new Error('Invalid PDF header at /secret/path/file.pdf'))).toBe(
+      'damaged',
+    );
+    expect(pdfOpenErrorKind(null)).toBe('damaged');
+    expect(pdfOpenErrorKind('boom')).toBe('damaged');
+    const plain = describePdfOpenError(new Error('Invalid PDF header at /secret/path/file.pdf'));
+    expect(plain).not.toContain('/secret/path');
+    expect(plain).not.toContain('Invalid PDF header');
+    expect(plain.toLowerCase()).toContain('could not be opened');
+  });
+
+  it('refuses an empty source before touching the worker', async () => {
+    const callsBefore = getDocumentMock.mock.calls.length;
+    await expect(openDocument({ data: new Uint8Array(0) })).rejects.toMatchObject({
+      kind: 'empty',
+    });
+    expect(getDocumentMock.mock.calls.length).toBe(callsBefore);
   });
 });

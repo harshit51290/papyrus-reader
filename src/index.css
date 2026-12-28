@@ -671,8 +671,8 @@ aside[aria-label='Library'] button svg {
   white-space: nowrap;
   opacity: 0;
   transition:
-    max-width 0.3s ease,
-    opacity 0.2s ease;
+    max-width 0.18s ease,
+    opacity 0.12s ease;
 }
 
 .toolbar-group:hover .toolbar-group-items,

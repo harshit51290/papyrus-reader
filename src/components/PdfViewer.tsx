@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { getPageTextContent, openDocument, openDocumentTask, type PdfSource } from '@/lib/pdf';
+import {
+  describePdfOpenError,
+  getPageTextContent,
+  isPlausiblePageCount,
+  MAX_PLAUSIBLE_PAGE_COUNT,
+  openDocument,
+  openDocumentTask,
+  PdfOpenError,
+  type PdfSource,
+} from '@/lib/pdf';
 import { setCurrentDocument } from '@/lib/pdfDocumentRegistry';
+import { PdfViewerLoadError, PdfViewerLoadingFallback } from './PdfViewerFallback';
 import { textContentToPlainText } from '@/lib/pdfText';
 import { measurePageSizes, type PageSize } from '@/lib/pageGeometry';
 import { zoomForFit, type FitMode } from '@/lib/fitModes';
@@ -139,6 +149,17 @@ export interface ViewerProps {
 type Status = 'loading' | 'ready' | 'error';
 
 /**
+ * The loading and failure surfaces live in `PdfViewerFallback`, a module
+ * with no heavy imports, so the parent can show them while this chunk —
+ * or its load — is still in flight. Re-exported here for existing callers.
+ */
+export {
+  PdfViewerLoadError,
+  PdfViewerLoadingFallback,
+  type PdfViewerLoadErrorProps,
+} from './PdfViewerFallback';
+
+/**
  * Loads a document and renders it, in single-page (6), continuous-scroll (7),
  * spread (9) or overview-grid (84) mode, optionally with a thumbnail rail and a
  * scroll minimap beside it (25, 147–149).
@@ -185,6 +206,8 @@ export function PdfViewer({
   const [status, setStatus] = useState<Status>('loading');
   const [error, setError] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState(0);
+  /** Bumped by "Try again" to reopen the same source after a failure. */
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const extractedFor = useRef<string | null>(null);
   /**
    * Page sizes at scale 1, measured once. Shared by the rail and the scroll view
@@ -353,6 +376,8 @@ export function PdfViewer({
     setStatus('loading');
     setError(null);
     setSizes([]);
+    setDoc(null);
+    setPageCount(0);
 
     const handle =
       typeof openDocumentTask === 'function'
@@ -362,6 +387,22 @@ export function PdfViewer({
       .then(async (d) => {
         if (cancelled) {
           await d.destroy();
+          return;
+        }
+        if (!isPlausiblePageCount(d.numPages)) {
+          // An absurd count means the walk below would run unbounded. Close
+          // it and say so plainly instead of measuring and extracting forever.
+          void d.destroy();
+          setStatus('error');
+          setError(
+            describePdfOpenError(
+              new PdfOpenError(
+                typeof d.numPages === 'number' && d.numPages > MAX_PLAUSIBLE_PAGE_COUNT
+                  ? 'too-large'
+                  : 'damaged',
+              ),
+            ),
+          );
           return;
         }
         activeDocRef.current = d;
@@ -399,9 +440,18 @@ export function PdfViewer({
         }
       })
       .catch((e: unknown) => {
-        if (cancelled || (e as { name?: string })?.name === 'RenderingCancelledException') return;
+        // Our own cancellation is handled by the cleanup above. Any other
+        // failure — including a load cancelled underneath us — must land on
+        // the error surface, never leave the reader on "Opening document…".
+        if (cancelled) return;
+        activeDocRef.current = null;
+        extractedFor.current = null;
+        setCurrentDocument(null);
+        setDoc(null);
+        setPageCount(0);
+        setSizes([]);
         setStatus('error');
-        setError(e instanceof Error ? e.message : String(e));
+        setError(describePdfOpenError(e));
       });
 
     return () => {
@@ -413,24 +463,18 @@ export function PdfViewer({
       setDoc(null);
       if (prev) void prev.destroy();
     };
-  }, [source]);
+  }, [source, loadAttempt]);
 
   if (status === 'loading') {
-    return (
-      <div className="flex h-full items-center justify-center p-8">
-        <p className="text-sm text-muted-foreground">Opening document…</p>
-      </div>
-    );
+    return <PdfViewerLoadingFallback />;
   }
 
   if (status === 'error') {
     return (
-      <div className="flex h-full items-center justify-center p-8">
-        <div className="max-w-md rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-center">
-          <p className="text-sm font-medium text-destructive">Could not open this PDF</p>
-          <p className="mt-1 text-xs text-muted-foreground">{error}</p>
-        </div>
-      </div>
+      <PdfViewerLoadError
+        message={error ?? undefined}
+        onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
+      />
     );
   }
 

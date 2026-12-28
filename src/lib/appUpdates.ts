@@ -51,9 +51,42 @@ function parseAsset(value: unknown): ReleaseAsset | null {
   return url === null ? null : { name: record.name, url };
 }
 
+/** A sha256 only when it is exactly 64 hex digits, normalized to lowercase. */
+export function validSha256(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return /^[0-9a-f]{64}$/i.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
+/**
+ * The checksum for one asset name, or null. Map lookups stay defensive so a
+ * malformed sums map can never crash a check that would otherwise succeed.
+ */
+function checksumForAsset(
+  checksums: ReadonlyMap<string, string> | null | undefined,
+  assetName: string,
+): string | null {
+  try {
+    if (!checksums || typeof checksums.get !== 'function') return null;
+    const direct = validSha256(checksums.get(assetName));
+    if (direct !== null) return direct;
+    if (typeof checksums.entries !== 'function') return null;
+    for (const [name, hex] of checksums.entries()) {
+      if (typeof name === 'string' && name.toLowerCase() === assetName.toLowerCase()) {
+        const found = validSha256(hex);
+        if (found !== null) return found;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** Parse SHA256SUMS.txt lines (`<hex>  <name>`) into a name → hex map. */
 export function parseChecksums(text: string): Map<string, string> {
   const sums = new Map<string, string>();
+  if (typeof text !== 'string') return sums;
   for (const line of text.split(/\r?\n/)) {
     const match = /^([0-9a-fA-F]{64})\s+\*?(\S.*)$/.exec(line.trim());
     if (match !== null) sums.set(match[2].trim(), match[1].toLowerCase());
@@ -63,7 +96,7 @@ export function parseChecksums(text: string): Map<string, string> {
 
 /**
  * Turn a GitHub latest-release payload into a manifest, or refuse it.
- * The Windows setup executable is preferred; the MSI is the fallback.
+ * The Windows setup executable is preferred, then any executable, then MSI.
  */
 export function parseGithubRelease(
   value: unknown,
@@ -83,6 +116,7 @@ export function parseGithubRelease(
     .filter((asset): asset is ReleaseAsset => asset !== null);
   const windows =
     assets.find((a) => a.name.toLowerCase().endsWith('-setup.exe')) ??
+    assets.find((a) => a.name.toLowerCase().endsWith('.exe')) ??
     assets.find((a) => a.name.toLowerCase().endsWith('.msi')) ??
     null;
   const apk = assets.find((a) => a.name.toLowerCase().endsWith('.apk')) ?? null;
@@ -94,15 +128,15 @@ export function parseGithubRelease(
     apkUrl: apk?.url ?? null,
     windowsUrl: windows?.url ?? null,
     releaseUrl,
-    sha256: windows === null ? null : (checksums.get(windows.name) ?? null),
+    sha256: windows === null ? null : checksumForAsset(checksums, windows.name),
     autoInstall: false,
   };
 }
 
 /** Compare dotted numeric versions; unknown formats sort as older. */
 export function compareVersions(left: string, right: string): number {
-  const parts = (value: string) => {
-    if (!/^\d+(\.\d+)*$/.test(value)) return [0];
+  const parts = (value: unknown) => {
+    if (typeof value !== 'string' || !/^\d+(\.\d+)*$/.test(value)) return [0];
     return value.split('.').map(Number);
   };
   const a = parts(left);
@@ -131,9 +165,39 @@ function checksumsAssetUrl(value: unknown): string | null {
   if (!Array.isArray(record.assets)) return null;
   for (const raw of record.assets) {
     const asset = parseAsset(raw);
-    if (asset !== null && asset.name === CHECKSUMS_ASSET) return asset.url;
+    if (asset !== null && asset.name.toLowerCase() === CHECKSUMS_ASSET.toLowerCase()) {
+      return asset.url;
+    }
   }
   return null;
+}
+
+/** How long one update-check request may wait before it counts as failed. */
+export const UPDATE_CHECK_TIMEOUT_MS = 10_000;
+
+/**
+ * One fetch with a deadline. A hung request becomes an ordinary failure
+ * instead of leaving the caller waiting forever; the late response, if it
+ * ever arrives, is simply ignored by the race.
+ */
+async function fetchWithTimeout(
+  fetcher: typeof fetch,
+  url: string,
+  timeoutMs: number,
+): Promise<Response> {
+  const limit =
+    typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? timeoutMs
+      : UPDATE_CHECK_TIMEOUT_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('timed out')), limit);
+    });
+    return await Promise.race([fetcher(url), deadline]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 /**
@@ -146,19 +210,31 @@ export async function checkForUpdate(
   currentVersion: string,
   fetcher: typeof fetch = fetch,
   url: string = UPDATE_MANIFEST_URL,
+  timeoutMs: number = UPDATE_CHECK_TIMEOUT_MS,
 ): Promise<UpdateCheck> {
   try {
-    const response = await fetcher(url);
+    const response = await fetchWithTimeout(fetcher, url, timeoutMs);
+    if (typeof response !== 'object' || response === null) {
+      return { state: 'unavailable', reason: 'release manifest is invalid' };
+    }
     if (!response.ok)
       return { state: 'unavailable', reason: `release server returned ${response.status}` };
-    const release: unknown = await response.json();
+    if (typeof response.json !== 'function') {
+      return { state: 'unavailable', reason: 'release manifest is invalid' };
+    }
+    let release: unknown;
+    try {
+      release = await response.json();
+    } catch {
+      return { state: 'unavailable', reason: 'release manifest is invalid' };
+    }
     let manifest = parseGithubRelease(release);
     if (manifest === null) return { state: 'unavailable', reason: 'release manifest is invalid' };
     if (manifest.windowsUrl !== null && manifest.sha256 === null) {
       const sumsUrl = checksumsAssetUrl(release);
       if (sumsUrl !== null) {
         try {
-          const sumsResponse = await fetcher(sumsUrl);
+          const sumsResponse = await fetchWithTimeout(fetcher, sumsUrl, timeoutMs);
           if (sumsResponse.ok && typeof sumsResponse.text === 'function') {
             manifest =
               parseGithubRelease(release, parseChecksums(await sumsResponse.text())) ?? manifest;
@@ -184,5 +260,7 @@ export function downloadFor(
   manifest: UpdateManifest,
   platform: 'android' | 'windows',
 ): string | null {
-  return platform === 'android' ? manifest.apkUrl : manifest.windowsUrl;
+  if (!manifest || typeof manifest !== 'object') return null;
+  const url = platform === 'android' ? manifest.apkUrl : manifest.windowsUrl;
+  return typeof url === 'string' && url.trim() !== '' ? url : null;
 }

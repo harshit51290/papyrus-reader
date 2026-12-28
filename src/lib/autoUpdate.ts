@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-hot-toast';
-import { checkForUpdate, downloadFor, type UpdateManifest } from '@/lib/appUpdates';
+import { checkForUpdate, downloadFor, validSha256, type UpdateManifest } from '@/lib/appUpdates';
 import { isTauri } from '@/lib/narration';
 
 /** Remember which versions the reader has already dismissed, locally. */
@@ -25,19 +25,26 @@ export const FALLBACK_APP_VERSION = '0.3.0';
 export type UpdatePlatform = 'android' | 'windows' | 'other';
 
 /** Which kind of device is asking: phone, Windows desktop, or anything else. */
-export function detectPlatform(userAgent: string = navigator.userAgent): UpdatePlatform {
-  if (/android/i.test(userAgent)) return 'android';
-  if (/win/i.test(userAgent)) return 'windows';
+export function detectPlatform(userAgent?: string): UpdatePlatform {
+  const agent =
+    typeof userAgent === 'string'
+      ? userAgent
+      : typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string'
+        ? navigator.userAgent
+        : '';
+  if (/android/i.test(agent)) return 'android';
+  if (/win/i.test(agent)) return 'windows';
   return 'other';
 }
 
 /** True the first time a version is seen; storage failures do not repeat spam. */
 export function shouldNotify(version: string, stored: string | null): boolean {
-  return stored !== version;
+  return typeof version === 'string' && version !== '' && stored !== version;
 }
 
 /** Remember a version as dismissed, without throwing when storage is blocked. */
 export function markNotified(version: string): void {
+  if (typeof version !== 'string' || version === '') return;
   try {
     window.localStorage.setItem(NOTIFIED_KEY, version);
   } catch {
@@ -55,6 +62,7 @@ function storedNotifiedVersion(): string | null {
 
 /** The file name portion of an asset URL, or null when it is not a safe name. */
 export function assetFileName(url: string): string | null {
+  if (typeof url !== 'string') return null;
   try {
     const name = decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '');
     if (!/^[A-Za-z0-9._-]{1,120}$/.test(name) || name.startsWith('.')) return null;
@@ -71,16 +79,36 @@ export type InstallOutcome =
   | { readonly state: 'failed'; readonly message: string };
 
 /**
+ * Turn any low-level failure into plain words for the popup. Raw errors can
+ * carry file paths, links, or status numbers, none of which belong in the
+ * reader-facing message; a failed safety check gets its own honest sentence.
+ */
+function plainFailureMessage(error: unknown, fallback: string): string {
+  const text = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  if (/checksum|sha256|hash|digest|mismatch|verif/i.test(text)) {
+    return 'The download did not pass its safety check. Nothing was installed.';
+  }
+  return fallback;
+}
+
+/**
  * Download, verify and launch a published Windows setup file.
  * The browser build has no Rust side, so it reports a skip instead of
  * silently doing nothing. The checksum is checked in Rust before any file
- * is written or launched.
+ * is written or launched, and a file without a usable checksum is never
+ * offered for in-app install at all.
  */
 export async function downloadAndInstall(
   manifest: UpdateManifest,
   platform: 'android' | 'windows',
 ): Promise<InstallOutcome> {
-  if (!isTauri()) {
+  let tauri = false;
+  try {
+    tauri = isTauri();
+  } catch {
+    tauri = false;
+  }
+  if (!tauri) {
     return { state: 'skipped', message: 'Downloads work in the desktop app.' };
   }
   const url = downloadFor(manifest, platform);
@@ -88,29 +116,75 @@ export async function downloadAndInstall(
     return { state: 'skipped', message: 'No installer was published for this platform.' };
   }
   if (assetFileName(url) === null) {
-    return { state: 'failed', message: 'The release asset name is not safe.' };
+    return { state: 'failed', message: 'The update could not be installed.' };
+  }
+  const sha256 = validSha256(manifest?.sha256);
+  if (sha256 === null) {
+    return { state: 'skipped', message: 'No verified installer was published for this platform.' };
   }
   try {
     // Rust downloads, verifies the checksum, and saves — the webview
     // never touches tens of megabytes of installer bytes.
     const saved = await invoke<{ path: string }>('system_download_update', {
       url,
-      sha256: manifest.sha256,
+      sha256,
     });
-    await invoke('system_install_update', { path: saved.path });
-    return { state: 'installing', message: `Installing version ${manifest.version}.` };
+    const path =
+      saved !== null &&
+      typeof saved === 'object' &&
+      typeof saved.path === 'string' &&
+      saved.path.trim() !== ''
+        ? saved.path
+        : null;
+    if (path === null) {
+      return { state: 'failed', message: 'The update could not be installed.' };
+    }
+    await invoke('system_install_update', { path });
+    const versionText =
+      typeof manifest.version === 'string' && manifest.version !== '' ? manifest.version : null;
+    return {
+      state: 'installing',
+      message:
+        versionText === null ? 'Installing the new version.' : `Installing version ${versionText}.`,
+    };
   } catch (error) {
     return {
       state: 'failed',
-      message: error instanceof Error ? error.message : 'The update could not be installed.',
+      message: plainFailureMessage(error, 'The update could not be installed.'),
     };
   }
 }
 
+/**
+ * The link to open in the browser: the Android download when one was
+ * published, otherwise the release page. Only usable https links qualify,
+ * so the popup never sends the reader to a missing or malformed address.
+ */
+export function browserUrlFor(manifest: UpdateManifest, platform: UpdatePlatform): string | null {
+  if (!manifest || typeof manifest !== 'object') return null;
+  const candidates =
+    platform === 'android' ? [manifest.apkUrl, manifest.releaseUrl] : [manifest.releaseUrl];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    const trimmed = candidate.trim();
+    if (!/^https:\/\//i.test(trimmed)) continue;
+    try {
+      new URL(trimmed);
+      return trimmed;
+    } catch {
+      // Not a usable link; keep looking.
+    }
+  }
+  return null;
+}
+
 /** Open a URL in the device browser (APK downloads, release page). */
 async function openInBrowser(url: string): Promise<void> {
+  if (typeof url !== 'string' || url.trim() === '') {
+    throw new Error('Nothing to open.');
+  }
   const { open } = await import('@tauri-apps/plugin-shell');
-  await open(url);
+  await open(url.trim());
 }
 
 export interface AutoUpdateState {

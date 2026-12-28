@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { BookOpen, Download, HardDrive, Mic, WifiOff } from 'lucide-react';
+import { Download, HardDrive, Mic, WifiOff } from 'lucide-react';
+import logoUrl from '../assets/logo.png';
 
 /**
  * The first-run welcome (features 1015, 1019).
@@ -84,7 +85,7 @@ export function WelcomeScreen({ onFinish }: { onFinish?: () => void }) {
             welcome names itself with the dialog's accessible label instead.
           */}
           <h2 className="flex items-center gap-2 text-xl font-medium">
-            <BookOpen className="h-5 w-5" strokeWidth={1.5} aria-hidden />
+            <img src={logoUrl} alt="" aria-hidden className="h-6 w-6 rounded-md" />
             Papyrus Reader
           </h2>
           <p className="text-sm text-muted-foreground">

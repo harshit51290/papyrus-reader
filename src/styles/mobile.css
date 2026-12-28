@@ -97,6 +97,29 @@
     display: none;
   }
 
+  /* Listening bar: one swipeable row on phones. Without this the wrap
+     puts the (truncated) status message on a second row under the
+     controls, which reads as broken. */
+  .app-shell [aria-label='Read aloud'] {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .app-shell [aria-label='Read aloud']::-webkit-scrollbar {
+    display: none;
+  }
+
+  .app-shell [aria-label='Read aloud'] label {
+    white-space: nowrap;
+  }
+
+  .app-shell [aria-label='Read aloud'] span[class*='min-w-'] {
+    min-width: 0;
+    max-width: 9rem;
+    flex: 0 1 auto;
+  }
+
   /* A full-width panel sheet covers the page; the library toggle
      would only sit on top of its title, so hide it while one is open. */
   .app-shell:has(aside.panel-surface) .mobile-library-toggle {

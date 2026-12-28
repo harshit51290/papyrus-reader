@@ -63,15 +63,11 @@ body {
 }
 
 .mark {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: var(--accent);
-  color: var(--paper);
-  font-family: Georgia, serif;
-  font-size: 20px;
+  object-fit: cover;
 }
 
 nav {

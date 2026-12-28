@@ -77,6 +77,93 @@ export function getPageTextContent(page: PDFPageProxy): Promise<TextContent> {
   return pending;
 }
 
+/**
+ * Why a document could not be opened, in plain words.
+ *
+ * The reader must never show a reader a raw loading message: those name
+ * internal parts and sometimes the document's own location. Every failure is
+ * therefore classified here, where the technical message is still available,
+ * and only the plain sentence ever reaches the screen.
+ */
+export type PdfOpenErrorKind = 'empty' | 'encrypted' | 'damaged' | 'too-large' | 'unavailable';
+
+const PLAIN_OPEN_MESSAGES: Record<PdfOpenErrorKind, string> = {
+  empty: 'This document appears to be empty, so there is nothing to open.',
+  encrypted: 'This document needs a password to open. Please try an unlocked copy.',
+  damaged:
+    'This document could not be opened. It may be damaged, or it may not be a document we can read.',
+  'too-large': 'This document is too large for us to open safely. Please try a smaller document.',
+  unavailable: 'Part of the reader could not be loaded. Please try again in a moment.',
+};
+
+/** An opening failure whose message is already safe to show a reader. */
+export class PdfOpenError extends Error {
+  readonly kind: PdfOpenErrorKind;
+
+  constructor(kind: PdfOpenErrorKind) {
+    super(PLAIN_OPEN_MESSAGES[kind]);
+    this.name = 'PdfOpenError';
+    this.kind = kind;
+  }
+}
+
+/**
+ * Classifies an opening failure without ever keeping its raw message for
+ * display. Garbled documents, locked documents and a reader part that failed
+ * to load are different problems with different plain advice; everything else
+ * is treated as a document we could not read.
+ */
+export function pdfOpenErrorKind(error: unknown): PdfOpenErrorKind {
+  if (error instanceof PdfOpenError) return error.kind;
+
+  const name =
+    typeof error === 'object' && error !== null && 'name' in error
+      ? String((error as { name?: unknown }).name ?? '')
+      : '';
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  const haystack = `${name} ${message}`.toLowerCase();
+
+  if (/password/.test(haystack)) return 'encrypted';
+  // A cancelled load that reaches a caller who did not cancel it (the viewer
+  // handles its own cancellations before this point) is a part that failed to
+  // load and may succeed on a retry, as is any failure to fetch the reader's
+  // own code or worker. Neither says anything about the document itself.
+  if (
+    /cancel|abort/.test(name.toLowerCase()) ||
+    /failed to fetch|dynamically imported|importing a module|load.*\bmodule\b|networkerror/.test(
+      haystack,
+    )
+  ) {
+    return 'unavailable';
+  }
+  return 'damaged';
+}
+
+/** The plain-words sentence for an opening failure; never the raw message. */
+export function describePdfOpenError(error: unknown): string {
+  return PLAIN_OPEN_MESSAGES[pdfOpenErrorKind(error)];
+}
+
+/**
+ * The most pages a document may report and still be walked page by page.
+ *
+ * Opening a document measures every page and extracts every page's text, so
+ * a corrupt or hostile file reporting an absurd count would turn that walk
+ * into an unbounded one. Real books are far below this — the largest this
+ * reader is exercised with is in the hundreds of pages.
+ */
+export const MAX_PLAUSIBLE_PAGE_COUNT = 10_000;
+
+/** Whether a reported page count is one a document could plausibly have. */
+export function isPlausiblePageCount(value: unknown): boolean {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= MAX_PLAUSIBLE_PAGE_COUNT
+  );
+}
+
 /** A file handed to PDF.js. */
 export interface PdfSource {
   data: Uint8Array;
@@ -98,9 +185,16 @@ export function openDocumentTask(source: PdfSource): OpenDocumentHandle {
   let cancelled = false;
 
   const promise = (async () => {
+    // An empty document can only fail, and slowly: say so plainly and spare
+    // the worker a round trip that has no possible success.
+    if (!source?.data || source.data.byteLength === 0) {
+      throw new PdfOpenError('empty');
+    }
     const pdfjs = await getPdfJs();
     if (cancelled) {
-      throw Object.assign(new Error('PDF loading cancelled'), { name: 'RenderingCancelledException' });
+      throw Object.assign(new Error('PDF loading cancelled'), {
+        name: 'RenderingCancelledException',
+      });
     }
     const data = source.data.slice();
     const task = pdfjs.getDocument({
@@ -116,7 +210,9 @@ export function openDocumentTask(source: PdfSource): OpenDocumentHandle {
     };
     if (cancelled) {
       void task.destroy();
-      throw Object.assign(new Error('PDF loading cancelled'), { name: 'RenderingCancelledException' });
+      throw Object.assign(new Error('PDF loading cancelled'), {
+        name: 'RenderingCancelledException',
+      });
     }
     return task.promise;
   })();

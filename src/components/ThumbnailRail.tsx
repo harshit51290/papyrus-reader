@@ -309,7 +309,7 @@ export function ThumbnailRail({
                     />
                   ) : (
                     <div
-                      className="w-full animate-pulse rounded-sm bg-muted"
+                      className="w-full rounded-sm bg-muted"
                       style={{ height: layout.imageHeights[index] }}
                       aria-hidden
                     />

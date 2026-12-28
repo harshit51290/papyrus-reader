@@ -81,7 +81,9 @@ jobs:
               s = s.replace("    buildTypes {", block + "\n    buildTypes {", 1)
               s = s.replace('getByName("release") {', 'getByName("release") {\n            signingConfig = signingConfigs.getByName("release")', 1)
               if "import java.io.FileInputStream" not in s:
-                  s = "import java.io.FileInputStream\nimport java.util.Properties\n" + s
+                  s = "import java.io.FileInputStream\n" + s
+              if "import java.util.Properties" not in s:
+                  s = "import java.util.Properties\n" + s
               p.write_text(s)
               print("patched signingConfigs into build.gradle.kts")
           else:
