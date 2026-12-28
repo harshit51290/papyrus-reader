@@ -8,6 +8,7 @@ import {
   BUILT_IN_THEMES,
   contrastRatio,
   cssVariableName,
+  CURATED_THEMES,
   deriveTheme,
   meetsAA,
   NEW_THEMES,
@@ -106,16 +107,8 @@ function themeNames(blocks: CssBlock[]): string[] {
 }
 
 describe('the shipped themes', () => {
-  it('matches the ten themes in src/index.css, token for token', () => {
-    // The stylesheet is the source of truth and the code is the parsed copy.
-    // If the two drift, the theme the reader sees is not the theme the code
-    // thinks it is — and nothing else in the app would notice.
-    //
-    // All ten live in `index.css` now. Ember and Glacier started in
-    // `src/styles/appearance.css` because the stylesheet was fenced while the
-    // slice was built; the permanent home is the one that holds every other
-    // theme, so a reader who edits it finds them all in one place.
-    expect(SHIPPED_THEMES).toHaveLength(10);
+  it('matches all eighteen themes in src/index.css, token for token', () => {
+    expect(SHIPPED_THEMES).toHaveLength(18);
 
     const root = rootBlock(indexBlocks);
     expect(root, 'index.css has no :root rule').toBeDefined();
@@ -131,6 +124,14 @@ describe('the shipped themes', () => {
         expect(fromCss, `${theme.name} declares no ${variable}`).toBeDefined();
         expect(theme.tokens[token], `${theme.name}.${token}`).toBe(fromCss);
       }
+    }
+  });
+
+  it('keeps every curated theme WCAG AA readable', () => {
+    expect(CURATED_THEMES.length).toBeGreaterThanOrEqual(8);
+    for (const theme of CURATED_THEMES) {
+      const report = assertReadable(theme.tokens);
+      expect(report.failures, `${theme.name} contrast failures`).toEqual([]);
     }
   });
 

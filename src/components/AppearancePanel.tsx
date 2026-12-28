@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { Palette, Trash2, Upload } from 'lucide-react';
+import { Check, Palette, Trash2, Upload } from 'lucide-react';
 import { useAppearance, importFontFile, themeList } from '@/store/appearance';
 import { usePrefs } from '@/store/prefs';
 import { ThemeBuilder } from '@/components/ThemeBuilder';
 import { FONT_STACKS, ICONS_THEMES } from '@/lib/appearance';
-import type { ThemeTokens } from '@/lib/theme';
+import { isDarkTokens, type ThemeTokens } from '@/lib/theme';
 
 /**
  * The appearance panel (features 882–884, 886, 889–900, 911–925, 932–933).
@@ -41,32 +41,75 @@ function ThemeSection() {
   const setTheme = useAppearance((state) => state.setTheme);
   const deleteCustomTheme = useAppearance((state) => state.deleteCustomTheme);
   const [building, setBuilding] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'light' | 'dark'>('all');
 
-  const themes = themeList();
+  const allThemes = themeList(useAppearance.getState());
+  const themes = allThemes.filter((candidate) => {
+    if (filter === 'all') return true;
+    const dark = isDarkTokens(candidate.tokens);
+    return filter === 'dark' ? dark : !dark;
+  });
 
   return (
     <Section title="Theme">
-      <div className="grid grid-cols-2 gap-2">
-        {themes.map((candidate) => (
+      <div
+        role="group"
+        aria-label="Filter themes"
+        className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5"
+      >
+        {(
+          [
+            ['all', `All (${allThemes.length})`],
+            ['light', 'Light'],
+            ['dark', 'Dark'],
+          ] as const
+        ).map(([value, label]) => (
           <button
-            key={candidate.name}
+            key={value}
             type="button"
-            onClick={() => setTheme(candidate.name)}
-            aria-pressed={theme === candidate.name}
+            aria-pressed={filter === value}
+            onClick={() => setFilter(value)}
             className={[
-              'group flex flex-col gap-2 rounded-lg border p-2.5 text-left transition-colors',
-              theme === candidate.name
-                ? 'border-accent ring-1 ring-accent'
-                : 'border-border hover:border-muted-foreground/40',
+              'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
+              filter === value
+                ? 'bg-surface text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
             ].join(' ')}
           >
-            <ThemeSwatch tokens={candidate.tokens} />
-            <span className="flex items-center justify-between gap-1 text-xs font-medium">
-              <span className="truncate">{candidate.label}</span>
-              {candidate.name === theme && <span className="shrink-0 text-accent">On</span>}
-            </span>
+            {label}
           </button>
         ))}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        {themes.map((candidate) => {
+          const active = theme === candidate.name;
+          return (
+            <button
+              key={candidate.name}
+              type="button"
+              onClick={() => setTheme(candidate.name)}
+              aria-pressed={active}
+              className={[
+                'group relative flex flex-col gap-2 rounded-lg border bg-background/50 p-2 text-left transition-all',
+                active
+                  ? 'border-accent bg-accent/5 ring-1 ring-accent shadow-sm'
+                  : 'border-border hover:border-muted-foreground/45 hover:bg-muted/30',
+              ].join(' ')}
+            >
+              <ThemeSwatch tokens={candidate.tokens} active={active} />
+              <span className="flex items-center justify-between gap-1 px-0.5 text-xs font-medium">
+                <span className="truncate">{candidate.label}</span>
+                <span
+                  aria-hidden
+                  className="shrink-0 text-[10px] font-normal text-muted-foreground"
+                >
+                  {isDarkTokens(candidate.tokens) ? 'Dark' : 'Light'}
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {customThemes.length > 0 && (
@@ -89,16 +132,16 @@ function ThemeSection() {
       )}
 
       {building ? (
-        <div className="space-y-4 rounded-lg border border-border p-4">
+        <div className="space-y-4 rounded-lg border border-border bg-background/40 p-4">
           <ThemeBuilder onSaved={() => setBuilding(false)} onCancel={() => setBuilding(false)} />
         </div>
       ) : (
         <button
           type="button"
           onClick={() => setBuilding(true)}
-          className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:border-accent/60 hover:bg-accent/5 hover:text-foreground"
         >
-          <Palette className="h-4 w-4" strokeWidth={1.5} aria-hidden />
+          <Palette className="h-4 w-4 text-accent" strokeWidth={1.5} aria-hidden />
           Build a theme
         </button>
       )}
@@ -107,23 +150,63 @@ function ThemeSection() {
 }
 
 /**
- * Three stacked bars hinting at a theme's background, surface and accent.
- *
- * The colours come from the theme's own tokens rather than from a table
- * beside them: a table is a second copy of the theme, and it is a copy that
- * drifts the first time a theme is retuned.
+ * Miniature window preview showing the theme's background, surface card,
+ * border, ink hierarchy, muted line, and accent button.
  */
-function ThemeSwatch({ tokens }: { tokens: ThemeTokens }) {
+function ThemeSwatch({ tokens, active }: { tokens: ThemeTokens; active?: boolean }) {
   return (
     <div
-      className="h-10 w-full overflow-hidden rounded border border-border-subtle"
-      style={{ backgroundColor: `hsl(${tokens.background})` }}
+      className="relative flex h-12 w-full flex-col justify-between overflow-hidden rounded-md border p-1.5"
+      style={{
+        backgroundColor: `hsl(${tokens.background})`,
+        borderColor: `hsl(${tokens.border})`,
+      }}
       aria-hidden
     >
-      <div className="flex h-full">
-        <div className="w-1/3" style={{ backgroundColor: `hsl(${tokens.surface})` }} />
-        <div className="w-1/3" style={{ backgroundColor: `hsl(${tokens.elevated})` }} />
-        <div className="w-1/3" style={{ backgroundColor: `hsl(${tokens.accent})` }} />
+      <div className="flex items-center justify-between gap-1">
+        <div className="flex items-center gap-1">
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: `hsl(${tokens.accent})` }}
+          />
+          <span
+            className="h-1 w-6 rounded-full"
+            style={{ backgroundColor: `hsl(${tokens.foreground})` }}
+          />
+        </div>
+        {active && (
+          <span
+            className="flex h-3.5 w-3.5 items-center justify-center rounded-full"
+            style={{
+              backgroundColor: `hsl(${tokens.accent})`,
+              color: `hsl(${tokens.accentForeground})`,
+            }}
+          >
+            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+          </span>
+        )}
+      </div>
+      <div
+        className="flex items-center justify-between rounded-sm border px-1.5 py-1"
+        style={{
+          backgroundColor: `hsl(${tokens.surface})`,
+          borderColor: `hsl(${tokens.borderSubtle})`,
+        }}
+      >
+        <div className="flex flex-col gap-0.5">
+          <span
+            className="h-1 w-8 rounded-full opacity-90"
+            style={{ backgroundColor: `hsl(${tokens.foreground})` }}
+          />
+          <span
+            className="h-0.5 w-5 rounded-full opacity-75"
+            style={{ backgroundColor: `hsl(${tokens.mutedForeground})` }}
+          />
+        </div>
+        <span
+          className="h-2.5 w-4 rounded-sm"
+          style={{ backgroundColor: `hsl(${tokens.accent})` }}
+        />
       </div>
     </div>
   );
@@ -557,8 +640,10 @@ function NightModeSection() {
 /** A titled block of settings. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-3">
-      <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>
+    <section className="space-y-3 border-t border-border-subtle pt-5 first:border-t-0 first:pt-0">
+      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        {title}
+      </h3>
       {children}
     </section>
   );
@@ -583,12 +668,12 @@ function RadioGroup<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <div
         role="radiogroup"
         aria-label={label}
-        className="inline-flex flex-wrap rounded-lg border border-border p-0.5"
+        className="inline-flex flex-wrap gap-0.5 rounded-lg border border-border bg-muted/50 p-0.5"
       >
         {choices.map((choice) => (
           <button
@@ -598,10 +683,10 @@ function RadioGroup<T extends string>({
             aria-checked={value === choice.value}
             onClick={() => onChange(choice.value)}
             className={[
-              'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+              'rounded-md px-2.5 py-1 text-xs font-medium transition-all',
               value === choice.value
-                ? 'bg-accent text-accent-foreground'
-                : 'text-muted-foreground hover:text-foreground',
+                ? 'bg-accent text-accent-foreground shadow-sm'
+                : 'text-muted-foreground hover:bg-surface/70 hover:text-foreground',
             ].join(' ')}
           >
             {choice.label}
@@ -625,15 +710,15 @@ function ChoiceSelect({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="flex items-center gap-2 text-sm">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+    <label className="flex items-center justify-between gap-3 text-sm">
+      <span className="shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
       <select
         value={value}
         onChange={(event) => {
           const match = choices.find((choice) => choice.value === event.target.value);
           if (match) onChange(match.value);
         }}
-        className="rounded-md border border-border bg-surface px-2 py-1 text-sm text-foreground"
+        className="min-w-0 max-w-[12rem] flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
       >
         {choices.map((choice) => (
           <option key={choice.value} value={choice.value}>
@@ -645,7 +730,7 @@ function ChoiceSelect({
   );
 }
 
-/** A switch, with an optional note under it. */
+/** A pill switch toggle backed by an accessible native checkbox. */
 function Toggle({
   label,
   checked,
@@ -658,16 +743,26 @@ function Toggle({
   note?: string;
 }) {
   return (
-    <label className="flex items-start gap-2 text-sm">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className="mt-0.5 h-4 w-4 accent-accent"
-      />
-      <span>
-        {label}
-        {note && <span className="block text-xs text-muted-foreground">{note}</span>}
+    <label className="flex cursor-pointer items-start justify-between gap-3 text-sm">
+      <span className="min-w-0 flex-1">
+        <span className="font-medium text-foreground">{label}</span>
+        {note && <span className="mt-0.5 block text-xs text-muted-foreground">{note}</span>}
+      </span>
+      <span className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          className="peer sr-only"
+        />
+        <span
+          aria-hidden
+          className="h-5 w-9 rounded-full border border-border bg-muted transition-colors peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface"
+        />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-elevated shadow-sm transition-transform peer-checked:translate-x-4"
+        />
       </span>
     </label>
   );

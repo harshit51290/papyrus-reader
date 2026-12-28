@@ -41,6 +41,14 @@ describe('prefs store', () => {
       'solarized',
       'ember',
       'glacier',
+      'lucide',
+      'lucide-dark',
+      'nord',
+      'dracula',
+      'catppuccin',
+      'catppuccin-latte',
+      'rose',
+      'sage',
     ]);
   });
 

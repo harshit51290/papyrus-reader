@@ -10,6 +10,7 @@
 
 :root,
 [data-theme='paper'] {
+  color-scheme: light;
   --background: 40 30% 97%;
   --foreground: 30 12% 14%;
   --surface: 40 28% 99%;
@@ -29,9 +30,16 @@
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --scrollbar-size: 10px;
+  --scrollbar-inset: 2px;
+  --scrollbar-thumb: color-mix(in srgb, hsl(var(--muted-foreground)) 32%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, hsl(var(--muted-foreground)) 56%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, hsl(var(--accent)) 72%, transparent);
+  --scrollbar-track: transparent;
 }
 
 [data-theme='sepia'] {
+  color-scheme: light;
   --background: 36 34% 90%;
   --foreground: 32 20% 18%;
   --surface: 36 32% 93%;
@@ -50,6 +58,7 @@
 }
 
 [data-theme='midnight'] {
+  color-scheme: dark;
   --background: 222 24% 11%;
   --foreground: 220 18% 90%;
   --surface: 222 22% 14%;
@@ -68,6 +77,7 @@
 }
 
 [data-theme='oled'] {
+  color-scheme: dark;
   --background: 0 0% 0%;
   --foreground: 0 0% 88%;
   --surface: 0 0% 5%;
@@ -86,6 +96,7 @@
 }
 
 [data-theme='forest'] {
+  color-scheme: light;
   --background: 140 18% 95%;
   --foreground: 150 22% 12%;
   --surface: 140 16% 97%;
@@ -104,6 +115,7 @@
 }
 
 [data-theme='ocean'] {
+  color-scheme: light;
   --background: 200 32% 95%;
   --foreground: 205 34% 14%;
   --surface: 200 30% 97%;
@@ -122,6 +134,7 @@
 }
 
 [data-theme='contrast'] {
+  color-scheme: dark;
   --background: 0 0% 0%;
   --foreground: 0 0% 100%;
   --surface: 0 0% 0%;
@@ -137,9 +150,12 @@
   --warning: 60 100% 50%;
   --info: 200 100% 60%;
   --ring: 60 100% 50%;
+  --scrollbar-thumb: hsl(0 0% 72%);
+  --scrollbar-thumb-hover: hsl(60 100% 50%);
 }
 
 [data-theme='solarized'] {
+  color-scheme: light;
   --background: 44 32% 94%;
   --foreground: 44 20% 16%;
   --surface: 44 30% 96%;
@@ -161,6 +177,7 @@
    Ember is warm and deliberately low-contrast, for a long session at night.
    Glacier is cold and deliberately high-contrast, for a bright room. */
 [data-theme='ember'] {
+  color-scheme: light;
   --background: 28 26% 91%;
   --foreground: 26 18% 24%;
   --surface: 30 24% 94%;
@@ -183,6 +200,7 @@
 }
 
 [data-theme='glacier'] {
+  color-scheme: dark;
   --background: 210 34% 8%;
   --foreground: 200 20% 98%;
   --surface: 210 32% 11%;
@@ -204,6 +222,192 @@
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
+/* Curated studio & reading themes: Lucide, Lucide Dark, Nord, Dracula,
+   Catppuccin Mocha, Catppuccin Latte, Rose, and Sage. */
+[data-theme='lucide'] {
+  color-scheme: light;
+  --background: 220 20% 98%;
+  --foreground: 222 47% 11%;
+  --surface: 0 0% 100%;
+  --elevated: 0 0% 100%;
+  --border: 218 16% 85%;
+  --border-subtle: 218 18% 91%;
+  --accent: 4 78% 50%;
+  --accent-foreground: 0 0% 100%;
+  --muted: 220 16% 93%;
+  --muted-foreground: 218 14% 40%;
+  --destructive: 0 72% 48%;
+  --success: 152 52% 34%;
+  --warning: 36 86% 46%;
+  --info: 214 78% 48%;
+  --ring: 4 78% 50%;
+  --radius: 0.5rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+[data-theme='lucide-dark'] {
+  color-scheme: dark;
+  --background: 240 6% 9%;
+  --foreground: 240 10% 94%;
+  --surface: 240 6% 12%;
+  --elevated: 240 6% 16%;
+  --border: 240 5% 24%;
+  --border-subtle: 240 5% 19%;
+  --accent: 4 86% 68%;
+  --accent-foreground: 240 10% 8%;
+  --muted: 240 5% 17%;
+  --muted-foreground: 240 6% 66%;
+  --destructive: 0 76% 64%;
+  --success: 152 54% 52%;
+  --warning: 38 84% 60%;
+  --info: 212 86% 64%;
+  --ring: 4 86% 68%;
+  --radius: 0.5rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+[data-theme='nord'] {
+  color-scheme: dark;
+  --background: 220 16% 22%;
+  --foreground: 218 27% 92%;
+  --surface: 220 16% 25%;
+  --elevated: 220 17% 29%;
+  --border: 220 16% 36%;
+  --border-subtle: 220 16% 31%;
+  --accent: 193 43% 67%;
+  --accent-foreground: 220 16% 14%;
+  --muted: 220 16% 30%;
+  --muted-foreground: 219 20% 72%;
+  --destructive: 354 42% 62%;
+  --success: 92 28% 65%;
+  --warning: 40 71% 73%;
+  --info: 213 32% 66%;
+  --ring: 193 43% 67%;
+  --radius: 0.5rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+[data-theme='dracula'] {
+  color-scheme: dark;
+  --background: 231 15% 18%;
+  --foreground: 60 30% 96%;
+  --surface: 231 15% 21%;
+  --elevated: 231 15% 25%;
+  --border: 232 14% 34%;
+  --border-subtle: 232 14% 28%;
+  --accent: 265 89% 78%;
+  --accent-foreground: 231 15% 14%;
+  --muted: 232 14% 26%;
+  --muted-foreground: 225 22% 72%;
+  --destructive: 0 100% 67%;
+  --success: 135 94% 65%;
+  --warning: 65 92% 76%;
+  --info: 191 97% 77%;
+  --ring: 265 89% 78%;
+  --radius: 0.5rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+[data-theme='catppuccin'] {
+  color-scheme: dark;
+  --background: 240 21% 15%;
+  --foreground: 226 64% 88%;
+  --surface: 240 21% 18%;
+  --elevated: 237 16% 23%;
+  --border: 234 13% 31%;
+  --border-subtle: 237 15% 26%;
+  --accent: 267 84% 81%;
+  --accent-foreground: 240 21% 12%;
+  --muted: 237 16% 22%;
+  --muted-foreground: 228 24% 72%;
+  --destructive: 343 81% 75%;
+  --success: 115 54% 76%;
+  --warning: 41 86% 83%;
+  --info: 217 92% 76%;
+  --ring: 267 84% 81%;
+  --radius: 0.625rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+[data-theme='catppuccin-latte'] {
+  color-scheme: light;
+  --background: 220 23% 95%;
+  --foreground: 234 16% 30%;
+  --surface: 220 22% 98%;
+  --elevated: 0 0% 100%;
+  --border: 223 16% 81%;
+  --border-subtle: 223 16% 88%;
+  --accent: 266 85% 58%;
+  --accent-foreground: 0 0% 100%;
+  --muted: 220 18% 90%;
+  --muted-foreground: 233 12% 40%;
+  --destructive: 347 87% 44%;
+  --success: 109 58% 40%;
+  --warning: 35 77% 49%;
+  --info: 220 91% 54%;
+  --ring: 266 85% 58%;
+  --radius: 0.625rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+[data-theme='rose'] {
+  color-scheme: light;
+  --background: 352 40% 97%;
+  --foreground: 345 24% 16%;
+  --surface: 352 38% 99%;
+  --elevated: 0 0% 100%;
+  --border: 348 22% 85%;
+  --border-subtle: 348 22% 91%;
+  --accent: 340 62% 44%;
+  --accent-foreground: 352 40% 98%;
+  --muted: 350 26% 92%;
+  --muted-foreground: 345 12% 40%;
+  --destructive: 0 66% 46%;
+  --success: 156 44% 34%;
+  --warning: 34 80% 46%;
+  --info: 212 64% 46%;
+  --ring: 340 62% 44%;
+  --radius: 0.625rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+[data-theme='sage'] {
+  color-scheme: dark;
+  --background: 156 16% 10%;
+  --foreground: 145 18% 90%;
+  --surface: 156 15% 13%;
+  --elevated: 156 14% 17%;
+  --border: 156 12% 26%;
+  --border-subtle: 156 12% 20%;
+  --accent: 156 48% 58%;
+  --accent-foreground: 156 24% 8%;
+  --muted: 156 13% 18%;
+  --muted-foreground: 150 10% 66%;
+  --destructive: 2 68% 62%;
+  --success: 152 52% 52%;
+  --warning: 40 78% 58%;
+  --info: 196 68% 60%;
+  --ring: 156 48% 58%;
+  --radius: 0.5rem;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
@@ -213,6 +417,11 @@
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background-color: hsl(var(--accent) / 0.24);
+    color: hsl(var(--foreground));
   }
 
   /* Respect the OS-level reduced-motion setting globally; individual
@@ -233,25 +442,58 @@
   }
 }
 
-@layer components {
-  /* Thin, unobtrusive scrollbars that follow the theme tokens. */
-  .scrollbar-slim {
+/* Global polished pill scrollbars across WebKit/Chromium/Tauri + Firefox.
+   Outside @layer so custom scrollbars stay intact across production builds.
+   Wrap scrollbar-width/scrollbar-color inside @supports not selector() so
+   Chromium 121+ keeps rounded pill ::-webkit-scrollbar thumbs instead of
+   reverting to blocky arrowed OS scrollbars. */
+::-webkit-scrollbar {
+  width: var(--scrollbar-size, 10px);
+  height: var(--scrollbar-size, 10px);
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track, transparent);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border: var(--scrollbar-inset, 2px) solid transparent;
+  background-clip: content-box;
+  border-radius: 9999px;
+  min-height: 36px;
+  min-width: 36px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
     scrollbar-width: thin;
-    scrollbar-color: hsl(var(--border)) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
+}
 
-  .scrollbar-slim::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  .scrollbar-slim::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .scrollbar-slim::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--border));
-    border-radius: 9999px;
+@layer components {
+  /* Opt-in helper retained for scrollable panes; inherits theme scrollbar tokens. */
+  .scrollbar-slim {
+    overscroll-behavior: contain;
   }
 }
 

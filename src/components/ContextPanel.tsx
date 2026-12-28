@@ -79,8 +79,8 @@ export function ContextPanel() {
       className="panel-surface flex w-96 shrink-0 flex-col overflow-hidden border-l border-border bg-surface"
       aria-label="Context panel"
     >
-      <div className="flex items-center justify-between border-b border-border px-4 py-2">
-        <h2 className="text-sm font-medium">Tools & Context</h2>
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border bg-surface px-4">
+        <h2 className="text-sm font-semibold tracking-tight">Tools & Context</h2>
         <button
           type="button"
           onClick={() => setContextPanelOpen(false)}
@@ -95,7 +95,7 @@ export function ContextPanel() {
         role="tablist"
         aria-label="Context panel sections"
         onKeyDown={onTabKeyDown}
-        className="grid grid-cols-7 border-b border-border"
+        className="grid grid-cols-7 border-b border-border bg-muted/25"
       >
         {TABS.map((entry) => (
           <button
@@ -110,8 +110,8 @@ export function ContextPanel() {
             className={[
               'min-w-0 truncate border-b-2 px-1 py-2 text-center text-[11px] font-medium whitespace-nowrap transition-colors',
               tab === entry.id
-                ? 'border-accent text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
+                ? 'border-accent bg-accent/5 text-foreground'
+                : 'border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground',
             ].join(' ')}
           >
             {entry.label}

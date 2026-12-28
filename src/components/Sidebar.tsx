@@ -209,9 +209,11 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
         }}
       />
 
-      <nav className="flex items-center gap-1 border-b border-border px-2 py-2">
-        <span className="flex min-w-0 flex-1 items-center gap-2 px-1.5 text-sm font-medium">
-          <Library className="h-4 w-4 shrink-0 text-accent" aria-hidden />
+      <nav className="flex h-11 shrink-0 items-center gap-1 border-b border-border bg-surface px-2.5">
+        <span className="flex min-w-0 flex-1 items-center gap-2 px-1 text-sm font-semibold tracking-tight">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/10 text-accent">
+            <Library className="h-3.5 w-3.5" aria-hidden />
+          </span>
           <span className="truncate">Library</span>
         </span>
 

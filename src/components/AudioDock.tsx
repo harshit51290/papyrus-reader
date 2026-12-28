@@ -121,14 +121,14 @@ export function AudioDock() {
     <div
       role="region"
       aria-label="Read aloud"
-      className="relative z-30 flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-border bg-surface px-3 py-2 text-sm"
+      className="relative z-30 flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-border bg-surface/95 px-3 py-2 text-sm backdrop-blur-sm"
     >
       <button
         type="button"
         onClick={() => (sound ? void pause(documentId) : void play(documentId))}
         disabled={busy || (!sound && !shown.usable && status.state !== 'paused')}
         aria-label={sound ? 'Pause' : status.state === 'paused' ? 'Resume' : 'Read aloud'}
-        className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-accent-foreground disabled:opacity-40"
+        className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-accent-foreground shadow-sm hover:opacity-90 disabled:opacity-40"
       >
         {sound ? 'Pause' : status.state === 'paused' ? 'Resume' : 'Play'}
       </button>
@@ -138,7 +138,7 @@ export function AudioDock() {
         onClick={transport(-1)}
         disabled={!status.queued}
         aria-label="Previous sentence"
-        className="rounded-md border border-border px-2 py-1 text-xs disabled:opacity-40"
+        className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-40"
       >
         <span aria-hidden="true">−1</span>
       </button>
@@ -148,7 +148,7 @@ export function AudioDock() {
         onClick={transport(1)}
         disabled={!status.queued}
         aria-label="Next sentence"
-        className="rounded-md border border-border px-2 py-1 text-xs disabled:opacity-40"
+        className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-40"
       >
         <span aria-hidden="true">+1</span>
       </button>
@@ -157,7 +157,7 @@ export function AudioDock() {
         type="button"
         onClick={() => void stop(documentId)}
         disabled={!status.queued}
-        className="rounded-md border border-border px-2 py-1 text-xs disabled:opacity-40"
+        className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-40"
       >
         Stop
       </button>

@@ -16,7 +16,8 @@
   width: min(19rem, 88vw);
 }
 
-.app-shell .scrollbar-slim.overflow-auto {
+/* Keep zoomed PDFs (PdfViewer, SpreadSurface, PdfScrollView) horizontally scrollable. */
+.app-shell aside .scrollbar-slim {
   overflow-x: hidden;
 }
 
@@ -45,9 +46,42 @@
   display: none;
 }
 
-/* Smooth panel transitions (honours prefers-reduced-motion in index.css). */
+/* Crisp subtle panel elevation that adapts to light and dark themes. */
 .app-shell .panel-surface {
-  box-shadow: -6px 0 24px rgb(0 0 0 / 0.08);
+  box-shadow: -8px 0 28px rgb(0 0 0 / 0.12);
+}
+
+.app-shell button,
+.app-shell select,
+.app-shell input {
+  transition-property: color, background-color, border-color, box-shadow, opacity;
+  transition-duration: 140ms;
+  transition-timing-function: ease-out;
+}
+
+.app-shell select {
+  cursor: pointer;
+}
+
+/* Subtle resize handle visual grip when hovered or keyboard-focused. */
+.app-shell [aria-label='Resize sidebar']::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background-color: hsl(var(--border));
+  opacity: 0;
+  transition: opacity 150ms ease, background-color 150ms ease;
+}
+
+.app-shell [aria-label='Resize sidebar']:hover::after,
+.app-shell [aria-label='Resize sidebar']:focus-visible::after {
+  opacity: 1;
+  background-color: hsl(var(--accent));
 }
 
 /* Reserve top-left room for the sidebar reopen / mobile hamburger button. */

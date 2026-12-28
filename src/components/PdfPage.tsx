@@ -113,7 +113,7 @@ export const PdfPage = memo(function PdfPage({
   if (!page || !viewport) {
     return (
       <div
-        className={`${className} ${tintClass} ${shadowClass}`}
+        className={`${className.replace(/\bbg-white\b/g, 'bg-surface')} ${tintClass} ${shadowClass}`}
         {...pageAttr}
         aria-hidden
         style={{ width: '100%', height: placeholderHeight ?? 900 }}

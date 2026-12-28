@@ -57,17 +57,41 @@ describe('AppearancePanel', () => {
     }
   });
 
-  it('offers the ten themes that ship with the app', () => {
+  it('offers the eighteen themes that ship with the app and filters light/dark', async () => {
     render(<AppearancePanel />);
 
-    // Ten, not eight: the two this slice adds are in the list too.
-    expect(screen.getByRole('button', { name: /Ember/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Glacier/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Midnight/ })).toBeInTheDocument();
+    for (const label of [
+      'Ember',
+      'Glacier',
+      'Midnight',
+      'Lucide',
+      'Lucide Dark',
+      'Nord',
+      'Dracula',
+      'Catppuccin',
+      'Latte',
+      'Rosé',
+      'Sage',
+    ]) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dark' }));
+    expect(screen.getByRole('button', { name: 'Lucide Dark' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Paper Light' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Light' }));
+    expect(screen.getByRole('button', { name: 'Lucide' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nord' })).not.toBeInTheDocument();
   });
 
   it('applies the theme the reader picks to the document', async () => {
     render(<AppearancePanel />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Lucide Dark' }));
+
+    expect(useAppearance.getState().theme).toBe('lucide-dark');
+    expect(document.documentElement.dataset.theme).toBe('lucide-dark');
 
     await userEvent.click(screen.getByRole('button', { name: /Midnight/ }));
 

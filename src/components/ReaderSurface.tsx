@@ -1062,7 +1062,7 @@ export function ReaderSurface() {
         className={[
           // The toolbar has more controls than a narrow window can show.
           // Scroll it sideways instead of clipping the last group.
-          'toolbar-scroll reader-chrome flex items-center gap-2 overflow-x-auto border-b border-border px-3 py-2',
+          'toolbar-scroll reader-chrome flex h-11 shrink-0 items-center gap-2 overflow-x-auto border-b border-border bg-surface/90 px-3 backdrop-blur-sm',
           // Feature 897: the toolbar at the bottom rather than the top. The
           // border moves with it, or a line is drawn above a toolbar that is
           // now at the bottom of the window.

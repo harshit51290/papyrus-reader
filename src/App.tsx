@@ -373,8 +373,8 @@ export default function App() {
             aria-label="Accessibility and health"
             className="panel-surface flex w-96 shrink-0 flex-col overflow-hidden border-l border-border bg-surface"
           >
-            <div className="flex items-center justify-between border-b border-border px-4 py-2">
-              <h2 className="text-sm font-medium">Accessibility</h2>
+            <div className="flex h-11 shrink-0 items-center justify-between border-b border-border bg-surface px-4">
+              <h2 className="text-sm font-semibold tracking-tight">Accessibility</h2>
               <button
                 type="button"
                 onClick={() => setAccessibilityPanelOpen(false)}
@@ -395,8 +395,8 @@ export default function App() {
             aria-label="System and diagnostics"
             className="panel-surface flex w-96 shrink-0 flex-col overflow-hidden border-l border-border bg-surface"
           >
-            <div className="flex items-center justify-between border-b border-border px-4 py-2">
-              <h2 className="text-sm font-medium">System</h2>
+            <div className="flex h-11 shrink-0 items-center justify-between border-b border-border bg-surface px-4">
+              <h2 className="text-sm font-semibold tracking-tight">System</h2>
               <button
                 type="button"
                 onClick={() => setSystemPanelOpen(false)}

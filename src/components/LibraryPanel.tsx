@@ -224,7 +224,7 @@ export function LibraryPanel() {
         so the shell keeps exactly one top-level heading in every state.
       */}
       <h1 className="sr-only">Library</h1>
-      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface/80 px-3 py-2 backdrop-blur-sm">
         <nav className="flex items-center gap-1" aria-label="Library sections">
           {(
             [
@@ -242,9 +242,9 @@ export function LibraryPanel() {
               onClick={() => setSection(value)}
               aria-pressed={section === value}
               className={[
-                'rounded-md px-2 py-1 text-xs',
+                'rounded-md px-2.5 py-1 text-xs transition-colors',
                 section === value
-                  ? 'bg-accent/15 font-medium text-accent'
+                  ? 'bg-accent/15 font-semibold text-accent'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               ].join(' ')}
             >
@@ -261,16 +261,16 @@ export function LibraryPanel() {
               aria-expanded={filtersOpen}
               aria-label={filtersOpen ? 'Hide collections and tags' : 'Show collections and tags'}
               className={[
-                'rounded-md border border-border px-2 py-1 text-xs',
+                'rounded-md border border-border px-2.5 py-1 text-xs font-medium',
                 filtersOpen
-                  ? 'bg-accent/10 text-accent'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  ? 'border-accent/40 bg-accent/10 text-accent'
+                  : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
               ].join(' ')}
             >
               Filters
             </button>
 
-            <div className="flex min-w-40 flex-1 items-center gap-1 rounded-md border border-border px-2">
+            <div className="flex min-w-40 flex-1 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 focus-within:ring-2 focus-within:ring-ring">
               <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
               <input
                 type="search"
@@ -278,7 +278,7 @@ export function LibraryPanel() {
                 onChange={(event) => setQuery(event.target.value)}
                 aria-label="Search the library"
                 placeholder="Search titles and authors"
-                className="w-full bg-transparent py-1 text-xs outline-none placeholder:text-muted-foreground"
+                className="w-full bg-transparent py-1.5 text-xs outline-none placeholder:text-muted-foreground"
               />
             </div>
 

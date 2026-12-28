@@ -69,15 +69,30 @@
   backdrop-filter: blur(14px);
 }
 
-/* Feature 894: scrollbar style. */
-[data-scrollbar='thin'] ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Feature 894: scrollbar style. Works across Chromium/WebKit/Tauri and Firefox. */
+[data-scrollbar='thin'] {
+  --scrollbar-size: 6px;
+  --scrollbar-inset: 1px;
 }
 
-[data-scrollbar='hidden'] ::-webkit-scrollbar {
-  width: 0;
-  height: 0;
+@supports not selector(::-webkit-scrollbar) {
+  [data-scrollbar='thin'],
+  [data-scrollbar='thin'] * {
+    scrollbar-width: thin;
+  }
+}
+
+[data-scrollbar='hidden'],
+[data-scrollbar='hidden'] * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none;
+}
+
+[data-scrollbar='hidden']::-webkit-scrollbar,
+[data-scrollbar='hidden'] *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 /* Feature 912: animation speed. */

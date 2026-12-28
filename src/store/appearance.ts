@@ -57,6 +57,7 @@ import { DEFAULT_COLUMN_MODE, resolveColumnMode, type ColumnMode } from '@/lib/r
 import {
   cssVariableName,
   isDarkTheme,
+  isDarkTokens,
   parseCustomTheme,
   SHIPPED_THEMES,
   THEME_TOKEN_NAMES,
@@ -407,6 +408,8 @@ export function applyAppearanceToDocument(state: AppearanceState): void {
     if (custom) root.style.setProperty(variable, custom.tokens[token]);
     else root.style.removeProperty(variable);
   }
+  if (custom) root.style.setProperty('color-scheme', isDarkTokens(custom.tokens) ? 'dark' : 'light');
+  else root.style.removeProperty('color-scheme');
 
   // The reader's font choices win over the theme's fonts: a font is a more
   // specific statement of intent than a colour scheme.
