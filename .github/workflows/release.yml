@@ -134,6 +134,39 @@ jobs:
           grep -n "minSdk" "${GRADLE}"
           sed -i -E 's/minSdkVersion[[:space:]]*=?[[:space:]]*24/minSdkVersion = 26/; s/^([[:space:]]*)minSdk[[:space:]]*=[[:space:]]*24/\1minSdk = 26/' "${GRADLE}"
           grep -n "minSdk" "${GRADLE}"
+          # Wire the release signing config (Tauri docs method) when the
+          # template does not include one; without it the APK builds
+          # unsigned and Android refuses to install it.
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path("src-tauri/gen/android/app/build.gradle.kts")
+          s = p.read_text()
+          if "signingConfigs" not in s:
+              block = '''
+              signingConfigs {
+                  create("release") {
+                      val keystorePropertiesFile = rootProject.file("keystore.properties")
+                      val keystoreProperties = Properties()
+                      if (keystorePropertiesFile.exists()) {
+                          keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+                      }
+                      keyAlias = keystoreProperties["keyAlias"] as String
+                      keyPassword = keystoreProperties["password"] as String
+                      storeFile = file(keystoreProperties["storeFile"] as String)
+                      storePassword = keystoreProperties["password"] as String
+                  }
+              }
+          '''
+              s = s.replace("    buildTypes {", block + "\n    buildTypes {", 1)
+              s = s.replace('getByName("release") {', 'getByName("release") {\n            signingConfig = signingConfigs.getByName("release")', 1)
+              if "import java.io.FileInputStream" not in s:
+                  s = "import java.io.FileInputStream\nimport java.util.Properties\n" + s
+              p.write_text(s)
+              print("patched signingConfigs into build.gradle.kts")
+          else:
+              print("signingConfigs already present")
+          PY
+          grep -n "signingConfig" "${GRADLE}" | head -5
 
       # A signed APK only upgrades in place when every release uses the same
       # key. With the ANDROID_KEY_* secrets set, that key is reused forever;
@@ -234,7 +267,7 @@ jobs:
           )
           grab(["dl/papyrus-windows/bundle/msi/*.msi"],
                f"papyrus-reader-{tag}-windows-x64.msi")
-          grab(["dl/papyrus-android/**/*.apk"],
+          grab(["dl/papyrus-android/**/*.apk", "dl/**/*.apk"],
                f"papyrus-reader-{tag}-android-arm64.apk")
           grab(["dl/papyrus-macos/bundle/dmg/*.dmg"],
                f"papyrus-reader-{tag}-macos-arm64.dmg")
