@@ -46,9 +46,15 @@ open = "5"
 url = "2"
 lopdf = "0.34"
 rayon = "1.10"
-ort = "2.0.0-rc.9"
 rodio = "0.21.1"
 ureq = { version = "3.2.1", default-features = false, features = ["platform-verifier", "json", "charset", "rustls", "rustls-webpki-roots"] }
+
+# ONNX Runtime is not linked on Android. Its static initializers run at
+# library load there and crash the process (SIGSEGV in MLAS cpuinfo
+# detection) before any app code executes, so the speech backends report
+# unavailable on Android instead of linking it.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+ort = "2.0.0-rc.9"
 
 [features]
 default = ["custom-protocol"]

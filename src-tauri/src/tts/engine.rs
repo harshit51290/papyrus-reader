@@ -43,8 +43,19 @@ use crate::errors::{AppError, AppResult};
 // The execution-provider availability check is only reachable when one of the
 // GPU features is switched on, so importing the trait unconditionally would be
 // an unused import in every build that actually ships today.
-#[cfg(any(feature = "cuda", feature = "directml", feature = "coreml"))]
+#[cfg(all(
+    any(feature = "cuda", feature = "directml", feature = "coreml"),
+    not(target_os = "android")
+))]
 use ort::ep::ExecutionProvider;
+
+/// The ONNX session slot. On Android nothing ONNX-shaped is linked (see
+/// Cargo.toml), so the slot is a unit type and every backend reports
+/// unavailable there instead of crashing at library load.
+#[cfg(not(target_os = "android"))]
+type SessionSlot = ort::session::Session;
+#[cfg(target_os = "android")]
+type SessionSlot = ();
 
 // ── Audio ──────────────────────────────────────────────────────────────
 
@@ -297,7 +308,7 @@ pub struct KokoroBackend {
     /// `&self` so the backend can sit behind a trait object. The mutex is what
     /// makes it shareable, and it is effectively uncontended: one synthesis
     /// worker owns the backend for the duration of a chunk.
-    session: Mutex<ort::session::Session>,
+    session: Mutex<SessionSlot>,
     voices: std::collections::HashMap<String, Vec<f32>>,
     provider: &'static str,
     sample_rate: u32,
@@ -337,10 +348,16 @@ pub const KOKORO_STYLE_VARIANTS: usize = 510;
 ///
 /// The error is remembered rather than retried, because a second attempt
 /// would fail the same way: ONNX Runtime's own refusal is the honest answer.
+#[cfg(not(target_os = "android"))]
 static ENVIRONMENT: OnceLock<std::result::Result<ort::environment::Environment, String>> =
     OnceLock::new();
 
 /// The shared environment, or the reason it could not be built.
+///
+/// On Android there is no environment to build: ONNX Runtime is not
+/// linked there (see [`SessionSlot`]), so loading a backend fails with
+/// the plain reason the dock already knows how to show.
+#[cfg(not(target_os = "android"))]
 fn environment() -> AppResult<&'static ort::environment::Environment> {
     match ENVIRONMENT.get_or_init(|| {
         ort::init()
@@ -351,6 +368,13 @@ fn environment() -> AppResult<&'static ort::environment::Environment> {
         Ok(environment) => Ok(environment),
         Err(reason) => Err(AppError::Tts(reason.clone())),
     }
+}
+
+#[cfg(target_os = "android")]
+fn environment() -> AppResult<()> {
+    Err(AppError::Tts(
+        "read-aloud voices are not available on this device yet".into(),
+    ))
 }
 
 /// The style vector for a voice pack.
@@ -419,30 +443,36 @@ impl KokoroBackend {
         // The shared environment. One per process, not one per backend — see
         // [`ENVIRONMENT`].
         let environment = environment()?;
+        let provider = selected_provider();
 
         // CPU first, always. A GPU provider is added only when the matching
         // Cargo feature is switched on, which is a deliberate decision someone
         // has to make in `Cargo.toml` rather than something a library decides.
-        #[allow(unused_mut)]
-        let mut providers: Vec<ort::ep::ExecutionProviderDispatch> =
-            vec![ort::ep::CPU::default().build()];
-        #[cfg(feature = "cuda")]
-        providers.push(ort::ep::CUDA::default().build());
-        #[cfg(feature = "directml")]
-        providers.push(ort::ep::DirectML::default().build());
-        #[cfg(feature = "coreml")]
-        providers.push(ort::ep::CoreML::default().build());
+        // On Android this whole block is compiled out: the runtime is not
+        // linked there, and `environment()` above has already refused.
+        #[cfg(not(target_os = "android"))]
+        let session = {
+            #[allow(unused_mut)]
+            let mut providers: Vec<ort::ep::ExecutionProviderDispatch> =
+                vec![ort::ep::CPU::default().build()];
+            #[cfg(feature = "cuda")]
+            providers.push(ort::ep::CUDA::default().build());
+            #[cfg(feature = "directml")]
+            providers.push(ort::ep::DirectML::default().build());
+            #[cfg(feature = "coreml")]
+            providers.push(ort::ep::CoreML::default().build());
 
-        let provider = selected_provider();
-
-        let session = ort::session::Session::builder(environment)
-            .map_err(tts_error)?
-            .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
-            .map_err(tts_error)?
-            .with_execution_providers(providers)
-            .map_err(tts_error)?
-            .commit_from_file(&model_path)
-            .map_err(tts_error)?;
+            ort::session::Session::builder(environment)
+                .map_err(tts_error)?
+                .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
+                .map_err(tts_error)?
+                .with_execution_providers(providers)
+                .map_err(tts_error)?
+                .commit_from_file(&model_path)
+                .map_err(tts_error)?
+        };
+        #[cfg(target_os = "android")]
+        let session: SessionSlot = ();
 
         Ok(Self {
             session: Mutex::new(session),
@@ -466,15 +496,15 @@ impl KokoroBackend {
 /// "cuda" when the graph fell back to the CPU would be a lie the reader cannot
 /// detect.
 fn selected_provider() -> &'static str {
-    #[cfg(feature = "cuda")]
+    #[cfg(all(feature = "cuda", not(target_os = "android")))]
     if ort::ep::CUDA::is_available().unwrap_or(false) {
         return "cuda";
     }
-    #[cfg(feature = "directml")]
+    #[cfg(all(feature = "directml", not(target_os = "android")))]
     if ort::ep::DirectML::is_available().unwrap_or(false) {
         return "directml";
     }
-    #[cfg(feature = "coreml")]
+    #[cfg(all(feature = "coreml", not(target_os = "android")))]
     if ort::ep::CoreML::is_available().unwrap_or(false) {
         return "coreml";
     }
@@ -509,6 +539,7 @@ impl SynthesisBackend for KokoroBackend {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     fn synthesize(&self, request: &SynthesisRequest) -> AppResult<AudioBuffer> {
         let phonemizer = self.phonemizer.as_ref().ok_or_else(|| {
             AppError::Tts(
@@ -563,6 +594,13 @@ impl SynthesisBackend for KokoroBackend {
         let (_, samples) = audio.try_extract_tensor::<f32>().map_err(tts_error)?;
 
         AudioBuffer::mono(self.sample_rate, f32_to_pcm(samples))
+    }
+
+    #[cfg(target_os = "android")]
+    fn synthesize(&self, _request: &SynthesisRequest) -> AppResult<AudioBuffer> {
+        Err(AppError::Tts(
+            "read-aloud voices are not available on this device yet".into(),
+        ))
     }
 }
 
@@ -723,7 +761,7 @@ pub fn missing_paradee_reason(model_path: &Path) -> Option<String> {
 /// `voices` list — so a voice string outside that list is refused by name
 /// rather than silently synthesised as index 0.
 pub struct ParadeeBackend {
-    session: Mutex<ort::session::Session>,
+    session: Mutex<SessionSlot>,
     /// The voices in model order, as published in `config.json`.
     voices: Vec<String>,
     provider: &'static str,
@@ -796,24 +834,30 @@ impl ParadeeBackend {
 
         let environment = environment()?;
 
-        #[allow(unused_mut)]
-        let mut providers: Vec<ort::ep::ExecutionProviderDispatch> =
-            vec![ort::ep::CPU::default().build()];
-        #[cfg(feature = "cuda")]
-        providers.push(ort::ep::CUDA::default().build());
-        #[cfg(feature = "directml")]
-        providers.push(ort::ep::DirectML::default().build());
-        #[cfg(feature = "coreml")]
-        providers.push(ort::ep::CoreML::default().build());
+        // See the Kokoro loader: no ONNX Runtime is linked on Android.
+        #[cfg(not(target_os = "android"))]
+        let session = {
+            #[allow(unused_mut)]
+            let mut providers: Vec<ort::ep::ExecutionProviderDispatch> =
+                vec![ort::ep::CPU::default().build()];
+            #[cfg(feature = "cuda")]
+            providers.push(ort::ep::CUDA::default().build());
+            #[cfg(feature = "directml")]
+            providers.push(ort::ep::DirectML::default().build());
+            #[cfg(feature = "coreml")]
+            providers.push(ort::ep::CoreML::default().build());
 
-        let session = ort::session::Session::builder(environment)
-            .map_err(tts_error)?
-            .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
-            .map_err(tts_error)?
-            .with_execution_providers(providers)
-            .map_err(tts_error)?
-            .commit_from_file(&model_path)
-            .map_err(tts_error)?;
+            ort::session::Session::builder(environment)
+                .map_err(tts_error)?
+                .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
+                .map_err(tts_error)?
+                .with_execution_providers(providers)
+                .map_err(tts_error)?
+                .commit_from_file(&model_path)
+                .map_err(tts_error)?
+        };
+        #[cfg(target_os = "android")]
+        let session: SessionSlot = ();
 
         Ok(Self {
             session: Mutex::new(session),
@@ -867,6 +911,7 @@ impl SynthesisBackend for ParadeeBackend {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     fn synthesize(&self, request: &SynthesisRequest) -> AppResult<AudioBuffer> {
         let voice_index = i64::try_from(self.voice_index(&request.voice)?)
             .map_err(|_| AppError::Tts("the voice index does not fit an int64".into()))?;
@@ -901,6 +946,13 @@ impl SynthesisBackend for ParadeeBackend {
         let (_, samples) = audio.try_extract_tensor::<f32>().map_err(tts_error)?;
 
         AudioBuffer::mono(self.sample_rate, f32_to_pcm(samples))
+    }
+
+    #[cfg(target_os = "android")]
+    fn synthesize(&self, _request: &SynthesisRequest) -> AppResult<AudioBuffer> {
+        Err(AppError::Tts(
+            "read-aloud voices are not available on this device yet".into(),
+        ))
     }
 }
 
