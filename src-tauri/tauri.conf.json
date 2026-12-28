@@ -39,6 +39,9 @@
       "icons/icon.ico"
     ],
     "resources": [],
+    "android": {
+      "minSdkVersion": 26
+    },
     "windows": {
       "certificateThumbprint": null,
       "digestAlgorithm": "sha256",
