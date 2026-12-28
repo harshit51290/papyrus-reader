@@ -1098,42 +1098,6 @@ export function ReaderSurface() {
           >
             <ScanSearch className="h-4 w-4" aria-hidden />
           </IconButton>
-          <IconButton
-            onClick={() => setChromeMode(chromeMode === 'zen' ? 'normal' : 'zen')}
-            pressed={chromeMode === 'zen'}
-            label={chromeMode === 'zen' ? 'Show interface' : 'Hide interface and focus on reading'}
-            title={chromeMode === 'zen' ? 'Show interface' : 'Hide interface and focus on reading'}
-          >
-            {chromeMode === 'zen' ? (
-              <Eye className="h-4 w-4" aria-hidden />
-            ) : (
-              <EyeOff className="h-4 w-4" aria-hidden />
-            )}
-          </IconButton>
-          <IconButton
-            onClick={() => jumpSection(-1)}
-            disabled={
-              outline.length === 0 ||
-              previousEntryIndex(outline, activeOutlineIndex(outline, page)) === -1
-            }
-            label="Previous section"
-            title="Previous section (Shift+PageUp)"
-          >
-            <ChevronFirst className="h-4 w-4" aria-hidden />
-          </IconButton>
-
-          <IconButton
-            onClick={() => jumpSection(1)}
-            disabled={
-              outline.length === 0 ||
-              nextEntryIndex(outline, activeOutlineIndex(outline, page)) === -1
-            }
-            label="Next section"
-            title="Next section (Shift+PageDown)"
-          >
-            <ChevronLast className="h-4 w-4" aria-hidden />
-          </IconButton>
-
           <span className="mx-1 h-4 w-px bg-border" aria-hidden />
 
           <IconButton onClick={prevPage} disabled={page <= 1} label="Previous page">
@@ -1159,45 +1123,56 @@ export function ReaderSurface() {
             <ChevronRight className="h-4 w-4" aria-hidden />
           </IconButton>
 
-          {/*
-            Features 81, 82. The history is per document, so going back to
-            another book is not "back" at all.
-          */}
-          <IconButton
-            onClick={handleBack}
-            disabled={!canGoBack(history)}
-            label="Go back"
-            title="Go back"
+          {/* Feature 306: listening is a primary action, so it stays
+              visible beside the page controls at every width. */}
+          <button
+            type="button"
+            onClick={() => setNarrationOverlayOpen(!narrationOverlayOpen)}
+            aria-pressed={narrationOverlayOpen}
+            aria-label="Toggle the full-screen narration view"
+            title="Listen to this page"
+            className={[
+              'ml-1 rounded p-1 transition-colors',
+              narrationOverlayOpen
+                ? 'bg-accent/10 text-accent'
+                : 'text-muted-foreground hover:text-foreground',
+            ].join(' ')}
           >
-            <Undo2 className="h-4 w-4" aria-hidden />
-          </IconButton>
-          <IconButton
-            onClick={handleForward}
-            disabled={!canGoForward(history)}
-            label="Go forward"
-            title="Go forward"
-          >
-            <Redo2 className="h-4 w-4" aria-hidden />
-          </IconButton>
+            <Headphones className="h-4 w-4" aria-hidden />
+          </button>
+
+          {outline.length > 0 && (
+            <IconButton
+              onClick={() => setOutlineOpen(!outlineOpen)}
+              pressed={showOutline}
+              label="Toggle table of contents"
+              title="Contents"
+            >
+              <span className="flex items-center gap-1 text-xs">
+                <ListTree className="h-3.5 w-3.5" aria-hidden />
+                {outline.length}
+              </span>
+            </IconButton>
+          )}
 
           <span className="mx-1 h-4 w-px bg-border" aria-hidden />
 
-          {/*
-            Features 12, 13, 14, 19. The zoom buttons and the percentage
-            field. A reader who wants 137% has no way to get there by pressing
-            a button, so the field is the reason the control exists.
-          */}
-          <ZoomControl
-            zoom={visibleZoom}
-            reducedMotion={reducedMotion}
-            fitMode={fitMode}
-            onZoomChange={(scale) => {
-              // A manual zoom leaves the fit modes, exactly as the buttons do.
-              setFitMode('none');
-              setZoom(scale);
-            }}
-          />
           <ToolbarGroup label="View">
+            {/*
+              Features 12, 13, 14, 19. The zoom buttons and the percentage
+              field. A reader who wants 137% has no way to get there by
+              pressing a button, so the field is the reason it exists.
+            */}
+            <ZoomControl
+              zoom={visibleZoom}
+              reducedMotion={reducedMotion}
+              fitMode={fitMode}
+              onZoomChange={(scale) => {
+                // A manual zoom leaves the fit modes, exactly as the buttons do.
+                setFitMode('none');
+                setZoom(scale);
+              }}
+            />
             {/* Features 15-16: fit-width and fit-page, as a radio group because
               exactly one is in force and the percentage reflects it. */}
             <div
@@ -1441,26 +1416,6 @@ export function ReaderSurface() {
             but the toolbar is where the reader looks for "show me my notes".
           */}
             {/*
-            Feature 306. The full-screen narration view, for a reader who is
-            listening rather than reading.
-          */}
-            <button
-              type="button"
-              onClick={() => setNarrationOverlayOpen(!narrationOverlayOpen)}
-              aria-pressed={narrationOverlayOpen}
-              aria-label="Toggle the full-screen narration view"
-              title="Listen to this page"
-              className={[
-                'ml-1 rounded p-1 transition-colors',
-                narrationOverlayOpen
-                  ? 'bg-accent/10 text-accent'
-                  : 'text-muted-foreground hover:text-foreground',
-              ].join(' ')}
-            >
-              <Headphones className="h-4 w-4" aria-hidden />
-            </button>
-
-            {/*
             Features 702, 706, 708, 709, 711, 714, 716-719. The document's
             own analysis: its concepts, its claims, its tables, its citations.
           */}
@@ -1569,19 +1524,6 @@ export function ReaderSurface() {
               </span>
             )}
 
-            {outline.length > 0 && (
-              <IconButton
-                onClick={() => setOutlineOpen(!outlineOpen)}
-                pressed={showOutline}
-                label="Toggle table of contents"
-                title="Toggle table of contents"
-              >
-                <span className="flex items-center gap-1 text-xs">
-                  <ListTree className="h-3.5 w-3.5" aria-hidden />
-                  {outline.length}
-                </span>
-              </IconButton>
-            )}
             <IconButton
               onClick={() => setMinimapOpen(!minimapOpen)}
               pressed={minimapOpen}
@@ -1775,6 +1717,61 @@ export function ReaderSurface() {
             picks exactly one.
           */}
           <ToolbarGroup label="More">
+            <IconButton
+              onClick={() => setChromeMode(chromeMode === 'zen' ? 'normal' : 'zen')}
+              pressed={chromeMode === 'zen'}
+              label={
+                chromeMode === 'zen' ? 'Show interface' : 'Hide interface and focus on reading'
+              }
+              title={
+                chromeMode === 'zen' ? 'Show interface' : 'Hide interface and focus on reading'
+              }
+            >
+              {chromeMode === 'zen' ? (
+                <Eye className="h-4 w-4" aria-hidden />
+              ) : (
+                <EyeOff className="h-4 w-4" aria-hidden />
+              )}
+            </IconButton>
+            <IconButton
+              onClick={() => jumpSection(-1)}
+              disabled={
+                outline.length === 0 ||
+                previousEntryIndex(outline, activeOutlineIndex(outline, page)) === -1
+              }
+              label="Previous section"
+              title="Previous section (Shift+PageUp)"
+            >
+              <ChevronFirst className="h-4 w-4" aria-hidden />
+            </IconButton>
+            <IconButton
+              onClick={() => jumpSection(1)}
+              disabled={
+                outline.length === 0 ||
+                nextEntryIndex(outline, activeOutlineIndex(outline, page)) === -1
+              }
+              label="Next section"
+              title="Next section (Shift+PageDown)"
+            >
+              <ChevronLast className="h-4 w-4" aria-hidden />
+            </IconButton>
+            {/* Features 81, 82: per-document history. */}
+            <IconButton
+              onClick={handleBack}
+              disabled={!canGoBack(history)}
+              label="Go back"
+              title="Go back"
+            >
+              <Undo2 className="h-4 w-4" aria-hidden />
+            </IconButton>
+            <IconButton
+              onClick={handleForward}
+              disabled={!canGoForward(history)}
+              label="Go forward"
+              title="Go forward"
+            >
+              <Redo2 className="h-4 w-4" aria-hidden />
+            </IconButton>
             <label className="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
               <span className="sr-only">Page transition</span>
               <select

@@ -38,10 +38,10 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
     flex: 0 0 auto;
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     padding: 6px;
     color: hsl(var(--muted-foreground));
   }
@@ -65,8 +65,8 @@
     visibility: hidden;
     pointer-events: none;
     transition:
-      transform 180ms ease,
-      visibility 180ms ease;
+      transform var(--motion-base) ease,
+      visibility var(--motion-base) ease;
     box-shadow: 12px 0 40px rgb(0 0 0 / 0.35);
   }
 
@@ -79,6 +79,22 @@
   .app-shell main {
     width: 100%;
     min-width: 0;
+  }
+
+  /* Phone toolbar: one calm, swipeable row — essentials first
+     (search, page, listen, contents), grouped tools after. No wrapped
+     stack of button rows eating the reading surface. */
+  .app-shell .toolbar-scroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .app-shell .toolbar-scroll > div {
+    flex-wrap: nowrap;
+  }
+
+  .app-shell .toolbar-scroll h1 {
+    display: none;
   }
 
   /* A full-width panel sheet covers the page; the library toggle

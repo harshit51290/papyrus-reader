@@ -27,6 +27,18 @@
   --info: 210 68% 46%;
   --ring: 24 68% 52%;
   --radius: 0.5rem;
+  /* Control/shape tokens: one height for every tappable control, one
+     pair of motion timings, one edge padding — themes override color
+     only, so chrome stays consistent in all of them. */
+  --control-height: 38px;
+  --touch-target: 44px;
+  --icon-size: 20px;
+  --space-edge: 16px;
+  --radius-control: var(--radius);
+  --shadow-panel: -8px 0 28px rgb(0 0 0 / 0.12);
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.18);
+  --motion-fast: 140ms;
+  --motion-base: 200ms;
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-serif: 'Source Serif 4', ui-serif, Georgia, serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
@@ -611,26 +623,34 @@ input[type='range']::-moz-range-thumb,
 /* Toolbar buttons and icons, sized up so they are easy to see and tap:
    20px icons in at-least-38px buttons, everywhere in the reader bar. */
 .toolbar-scroll button {
-  min-height: 38px;
+  min-height: var(--control-height);
 }
 
 .toolbar-scroll button svg,
 aside[aria-label='Library'] button svg {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
 
 .app-shell [aria-label='Read aloud'] button {
-  min-height: 38px;
+  min-height: var(--control-height);
+}
+
+/* Groups read as one cluster each: a hairline before the label keeps
+   related tools visually together and unrelated ones apart. */
+.toolbar-group + .toolbar-group {
+  border-left: 1px solid hsl(var(--border-subtle));
+  padding-left: 0.5rem;
 }
 
 .toolbar-group-label {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 4px 6px;
-  border-radius: 6px;
-  font-size: 11px;
+  min-height: var(--control-height);
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   color: hsl(var(--muted-foreground));
