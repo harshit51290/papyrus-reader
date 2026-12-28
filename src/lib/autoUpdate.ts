@@ -20,7 +20,7 @@ import { isTauri } from '@/lib/narration';
 export const NOTIFIED_KEY = 'papyrus.notifiedUpdate';
 
 /** Fallback when the running build cannot report its own version. */
-export const FALLBACK_APP_VERSION = '0.3.0';
+export const FALLBACK_APP_VERSION = '0.3.1';
 
 export type UpdatePlatform = 'android' | 'windows' | 'other';
 

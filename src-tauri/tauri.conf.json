@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicoswan/tauri-schema/refs/heads/main/tauri.conf.json",
   "productName": "Papyrus Reader",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "identifier": "com.papyrus.reader",
   "build": {
     "frontendDist": "../dist",

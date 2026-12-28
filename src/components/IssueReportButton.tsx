@@ -9,7 +9,7 @@ import { useSystem } from '@/store/system';
 import { buildIssueReport, getInstallId } from '@/lib/issueReport';
 
 /** Keep in step with package.json; the report is about this build. */
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.3.1';
 
 export function IssueReportButton() {
   const logs = useSystem((state) => state.logs);
