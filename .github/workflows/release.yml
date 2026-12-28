@@ -126,6 +126,14 @@ jobs:
           if [ ! -d src-tauri/gen/android ]; then
             npx tauri android init --ci
           fi
+          # The audio stack links -laaudio, which only exists from API 26
+          # (Android 8). The template's default minSdk 24 makes the linker
+          # pick the API-24 sysroot and fail with "unable to find library
+          # -laaudio", so raise the floor to 26 before building.
+          GRADLE="src-tauri/gen/android/app/build.gradle.kts"
+          grep -n "minSdk" "${GRADLE}"
+          sed -i -E 's/minSdkVersion[[:space:]]*=?[[:space:]]*24/minSdkVersion = 26/; s/^([[:space:]]*)minSdk[[:space:]]*=[[:space:]]*24/\1minSdk = 26/' "${GRADLE}"
+          grep -n "minSdk" "${GRADLE}"
 
       # A signed APK only upgrades in place when every release uses the same
       # key. With the ANDROID_KEY_* secrets set, that key is reused forever;
