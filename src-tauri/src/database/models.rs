@@ -39,248 +39,6 @@ impl ReadStatus {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn read_status_round_trips_through_text() {
-        for status in [
-            ReadStatus::Unread,
-            ReadStatus::Reading,
-            ReadStatus::Finished,
-        ] {
-            assert_eq!(ReadStatus::parse(status.as_str()), status);
-        }
-    }
-
-    #[test]
-    fn unknown_text_falls_back_to_unread() {
-        assert_eq!(ReadStatus::parse("nonsense"), ReadStatus::Unread);
-        assert_eq!(ReadStatus::parse(""), ReadStatus::Unread);
-    }
-
-    #[test]
-    fn every_field_keyword_reads_back_as_its_own_field() {
-        // The round trip is the invariant that stops the vocabulary from
-        // splitting into two lists that disagree.
-        for field in MetadataField::ALL {
-            assert_eq!(
-                MetadataField::from_keyword(field.keyword()),
-                Some(field),
-                "{field:?} does not read back from its keyword"
-            );
-        }
-        assert_eq!(MetadataField::ALL.len(), 6, "ALL must list every variant");
-    }
-
-    #[test]
-    fn field_keywords_are_read_case_insensitively() {
-        assert_eq!(
-            MetadataField::from_keyword("Author"),
-            Some(MetadataField::Author)
-        );
-        assert_eq!(
-            MetadataField::from_keyword("TITLE"),
-            Some(MetadataField::Title)
-        );
-    }
-
-    #[test]
-    fn an_unknown_field_keyword_is_not_an_error() {
-        // `see also: chapter 2` must not fail to parse just because the prefix
-        // is not a field.
-        assert_eq!(MetadataField::from_keyword("see"), None);
-        assert_eq!(MetadataField::from_keyword("12"), None);
-        assert_eq!(MetadataField::from_keyword(""), None);
-    }
-
-    #[test]
-    fn tag_is_the_one_field_with_no_documents_column() {
-        assert_eq!(MetadataField::Tag.column(), None);
-        for field in MetadataField::ALL {
-            if field == MetadataField::Tag {
-                continue;
-            }
-            assert!(
-                field.column().is_some(),
-                "{field:?} reads a documents column"
-            );
-        }
-    }
-
-    #[test]
-    fn a_title_match_outranks_a_creator_match() {
-        assert!(MetadataField::Title.weight() > MetadataField::Creator.weight());
-    }
-
-    #[test]
-    fn scope_round_trips_through_its_wire_form() {
-        // The frontend switches scope as a discriminated union; if either
-        // variant loses its payload on the way through JSON the switch silently
-        // searches the whole library.
-        for scope in [
-            SearchScope::Library,
-            SearchScope::Document {
-                document_id: "d1".into(),
-            },
-            SearchScope::Page {
-                document_id: "d2".into(),
-                page_number: 12,
-            },
-            SearchScope::Collection {
-                collection_id: "c1".into(),
-            },
-        ] {
-            let json = serde_json::to_value(&scope).unwrap();
-            assert_eq!(
-                json["kind"].as_str().unwrap(),
-                match scope {
-                    SearchScope::Library => "library",
-                    SearchScope::Document { .. } => "document",
-                    SearchScope::Page { .. } => "page",
-                    SearchScope::Collection { .. } => "collection",
-                }
-            );
-            let back: SearchScope = serde_json::from_value(json).unwrap();
-            assert_eq!(back, scope);
-        }
-    }
-
-    #[test]
-    fn the_library_is_the_default_scope_and_all_is_the_default_target() {
-        let definition = SearchDefinition {
-            query: "dune".into(),
-            ..Default::default()
-        };
-        assert_eq!(definition.scope, SearchScope::Library);
-        assert_eq!(definition.target, SearchTarget::All);
-    }
-
-    // ── Narration ────────────────────────────────────────────────────────
-
-    #[test]
-    fn an_inverted_span_collapses_instead_of_wrapping() {
-        // `end < start` arrives from the IPC boundary. A wrapping subtraction
-        // would report a four-billion-character span and, downstream, a
-        // highlight wider than the page.
-        let span = CharSpan::new(10, 3);
-        assert!(span.is_empty());
-        assert_eq!(span.len(), 0);
-        assert_eq!(span, CharSpan::ZERO);
-    }
-
-    #[test]
-    fn a_span_end_is_exclusive_and_abutting_is_not_overlapping() {
-        let span = CharSpan::new(10, 20);
-        assert_eq!(span.len(), 10);
-        assert!(span.contains(10));
-        assert!(span.contains(19));
-        assert!(!span.contains(20), "the end is exclusive");
-        assert!(span.overlaps(&CharSpan::new(19, 30)));
-        assert!(!span.overlaps(&CharSpan::new(20, 30)));
-    }
-
-    #[test]
-    fn shifting_a_span_keeps_its_length_and_stops_at_zero() {
-        let span = CharSpan::new(10, 20);
-        assert_eq!(span.shifted(5), CharSpan::new(15, 25));
-        assert_eq!(span.shifted(-5), CharSpan::new(5, 15));
-        assert_eq!(
-            span.shifted(-100),
-            CharSpan::new(0, 10),
-            "a window slides to the start of the page, it does not wrap"
-        );
-    }
-
-    #[test]
-    fn a_span_survives_the_ipc_boundary() {
-        // The frontend indexes UTF-16 and Rust must agree, so the wire form is
-        // the unit count and nothing else.
-        let span = CharSpan::new(6, 26);
-        let json = serde_json::to_value(span).unwrap();
-        assert_eq!(json, serde_json::json!({ "start": 6, "end": 26 }));
-        let back: CharSpan = serde_json::from_value(json).unwrap();
-        assert_eq!(back, span);
-    }
-
-    #[test]
-    fn narration_state_separates_playing_from_paused() {
-        // The dock's play and resume buttons are the same control, and it must
-        // not have to guess which label to draw from "is it active".
-        assert!(NarrationState::Playing.is_active());
-        assert!(NarrationState::Paused.is_active());
-        assert!(!NarrationState::Idle.is_active());
-        assert!(NarrationState::Playing.is_sounding());
-        assert!(!NarrationState::Paused.is_sounding());
-    }
-
-    #[test]
-    fn every_narration_state_has_its_own_wire_form() {
-        // Two states sharing a string would make the dock's button lie.
-        let states = [
-            NarrationState::Idle,
-            NarrationState::Playing,
-            NarrationState::Paused,
-            NarrationState::Exhausted,
-        ];
-        let names: std::collections::BTreeSet<&str> = states.iter().map(|s| s.as_str()).collect();
-        assert_eq!(names.len(), states.len());
-        for state in states {
-            let json = serde_json::to_value(state).unwrap();
-            let back: NarrationState = serde_json::from_value(json).unwrap();
-            assert_eq!(back, state);
-        }
-    }
-
-    #[test]
-    fn word_precision_never_claims_to_be_measured() {
-        // There is no offline alignment to claim, so the enum must not grow a
-        // "measured" arm by accident.
-        for precision in [SpeechPrecision::Unavailable, SpeechPrecision::Proportional] {
-            let json = serde_json::to_value(precision).unwrap();
-            let back: SpeechPrecision = serde_json::from_value(json).unwrap();
-            assert_eq!(back, precision);
-        }
-    }
-
-    #[test]
-    fn cache_fill_ratio_is_bounded_and_safe_at_zero() {
-        let stats = NarrationCacheStats {
-            chunks: 1,
-            bytes: 256,
-            max_bytes: 100,
-            oldest_used_at: None,
-        };
-        assert_eq!(
-            stats.fill_ratio(),
-            1.0,
-            "over-full clamps, it does not report 2.5"
-        );
-
-        let unbounded = NarrationCacheStats {
-            chunks: 0,
-            bytes: 0,
-            max_bytes: 0,
-            oldest_used_at: None,
-        };
-        assert_eq!(
-            unbounded.fill_ratio(),
-            0.0,
-            "no ceiling is not an infinite fraction"
-        );
-    }
-
-    #[test]
-    fn an_unavailable_engine_always_carries_its_reason() {
-        // The whole point of the field: a play button that produces nothing must
-        // be able to say why.
-        let info = EngineInfo::unavailable("kokoro-82m", "model not installed");
-        assert!(!info.available);
-        assert_eq!(info.reason.as_deref(), Some("model not installed"));
-    }
-}
-
 /// A PDF document tracked in the library.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Document {
@@ -1627,4 +1385,246 @@ pub struct DeckStats {
     pub suspended: i64,
     /// Cards the reader has seen at least once.
     pub seen: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_status_round_trips_through_text() {
+        for status in [
+            ReadStatus::Unread,
+            ReadStatus::Reading,
+            ReadStatus::Finished,
+        ] {
+            assert_eq!(ReadStatus::parse(status.as_str()), status);
+        }
+    }
+
+    #[test]
+    fn unknown_text_falls_back_to_unread() {
+        assert_eq!(ReadStatus::parse("nonsense"), ReadStatus::Unread);
+        assert_eq!(ReadStatus::parse(""), ReadStatus::Unread);
+    }
+
+    #[test]
+    fn every_field_keyword_reads_back_as_its_own_field() {
+        // The round trip is the invariant that stops the vocabulary from
+        // splitting into two lists that disagree.
+        for field in MetadataField::ALL {
+            assert_eq!(
+                MetadataField::from_keyword(field.keyword()),
+                Some(field),
+                "{field:?} does not read back from its keyword"
+            );
+        }
+        assert_eq!(MetadataField::ALL.len(), 6, "ALL must list every variant");
+    }
+
+    #[test]
+    fn field_keywords_are_read_case_insensitively() {
+        assert_eq!(
+            MetadataField::from_keyword("Author"),
+            Some(MetadataField::Author)
+        );
+        assert_eq!(
+            MetadataField::from_keyword("TITLE"),
+            Some(MetadataField::Title)
+        );
+    }
+
+    #[test]
+    fn an_unknown_field_keyword_is_not_an_error() {
+        // `see also: chapter 2` must not fail to parse just because the prefix
+        // is not a field.
+        assert_eq!(MetadataField::from_keyword("see"), None);
+        assert_eq!(MetadataField::from_keyword("12"), None);
+        assert_eq!(MetadataField::from_keyword(""), None);
+    }
+
+    #[test]
+    fn tag_is_the_one_field_with_no_documents_column() {
+        assert_eq!(MetadataField::Tag.column(), None);
+        for field in MetadataField::ALL {
+            if field == MetadataField::Tag {
+                continue;
+            }
+            assert!(
+                field.column().is_some(),
+                "{field:?} reads a documents column"
+            );
+        }
+    }
+
+    #[test]
+    fn a_title_match_outranks_a_creator_match() {
+        assert!(MetadataField::Title.weight() > MetadataField::Creator.weight());
+    }
+
+    #[test]
+    fn scope_round_trips_through_its_wire_form() {
+        // The frontend switches scope as a discriminated union; if either
+        // variant loses its payload on the way through JSON the switch silently
+        // searches the whole library.
+        for scope in [
+            SearchScope::Library,
+            SearchScope::Document {
+                document_id: "d1".into(),
+            },
+            SearchScope::Page {
+                document_id: "d2".into(),
+                page_number: 12,
+            },
+            SearchScope::Collection {
+                collection_id: "c1".into(),
+            },
+        ] {
+            let json = serde_json::to_value(&scope).unwrap();
+            assert_eq!(
+                json["kind"].as_str().unwrap(),
+                match scope {
+                    SearchScope::Library => "library",
+                    SearchScope::Document { .. } => "document",
+                    SearchScope::Page { .. } => "page",
+                    SearchScope::Collection { .. } => "collection",
+                }
+            );
+            let back: SearchScope = serde_json::from_value(json).unwrap();
+            assert_eq!(back, scope);
+        }
+    }
+
+    #[test]
+    fn the_library_is_the_default_scope_and_all_is_the_default_target() {
+        let definition = SearchDefinition {
+            query: "dune".into(),
+            ..Default::default()
+        };
+        assert_eq!(definition.scope, SearchScope::Library);
+        assert_eq!(definition.target, SearchTarget::All);
+    }
+
+    // ── Narration ────────────────────────────────────────────────────────
+
+    #[test]
+    fn an_inverted_span_collapses_instead_of_wrapping() {
+        // `end < start` arrives from the IPC boundary. A wrapping subtraction
+        // would report a four-billion-character span and, downstream, a
+        // highlight wider than the page.
+        let span = CharSpan::new(10, 3);
+        assert!(span.is_empty());
+        assert_eq!(span.len(), 0);
+        assert_eq!(span, CharSpan::ZERO);
+    }
+
+    #[test]
+    fn a_span_end_is_exclusive_and_abutting_is_not_overlapping() {
+        let span = CharSpan::new(10, 20);
+        assert_eq!(span.len(), 10);
+        assert!(span.contains(10));
+        assert!(span.contains(19));
+        assert!(!span.contains(20), "the end is exclusive");
+        assert!(span.overlaps(&CharSpan::new(19, 30)));
+        assert!(!span.overlaps(&CharSpan::new(20, 30)));
+    }
+
+    #[test]
+    fn shifting_a_span_keeps_its_length_and_stops_at_zero() {
+        let span = CharSpan::new(10, 20);
+        assert_eq!(span.shifted(5), CharSpan::new(15, 25));
+        assert_eq!(span.shifted(-5), CharSpan::new(5, 15));
+        assert_eq!(
+            span.shifted(-100),
+            CharSpan::new(0, 10),
+            "a window slides to the start of the page, it does not wrap"
+        );
+    }
+
+    #[test]
+    fn a_span_survives_the_ipc_boundary() {
+        // The frontend indexes UTF-16 and Rust must agree, so the wire form is
+        // the unit count and nothing else.
+        let span = CharSpan::new(6, 26);
+        let json = serde_json::to_value(span).unwrap();
+        assert_eq!(json, serde_json::json!({ "start": 6, "end": 26 }));
+        let back: CharSpan = serde_json::from_value(json).unwrap();
+        assert_eq!(back, span);
+    }
+
+    #[test]
+    fn narration_state_separates_playing_from_paused() {
+        // The dock's play and resume buttons are the same control, and it must
+        // not have to guess which label to draw from "is it active".
+        assert!(NarrationState::Playing.is_active());
+        assert!(NarrationState::Paused.is_active());
+        assert!(!NarrationState::Idle.is_active());
+        assert!(NarrationState::Playing.is_sounding());
+        assert!(!NarrationState::Paused.is_sounding());
+    }
+
+    #[test]
+    fn every_narration_state_has_its_own_wire_form() {
+        // Two states sharing a string would make the dock's button lie.
+        let states = [
+            NarrationState::Idle,
+            NarrationState::Playing,
+            NarrationState::Paused,
+            NarrationState::Exhausted,
+        ];
+        let names: std::collections::BTreeSet<&str> = states.iter().map(|s| s.as_str()).collect();
+        assert_eq!(names.len(), states.len());
+        for state in states {
+            let json = serde_json::to_value(state).unwrap();
+            let back: NarrationState = serde_json::from_value(json).unwrap();
+            assert_eq!(back, state);
+        }
+    }
+
+    #[test]
+    fn word_precision_never_claims_to_be_measured() {
+        // There is no offline alignment to claim, so the enum must not grow a
+        // "measured" arm by accident.
+        for precision in [SpeechPrecision::Unavailable, SpeechPrecision::Proportional] {
+            let json = serde_json::to_value(precision).unwrap();
+            let back: SpeechPrecision = serde_json::from_value(json).unwrap();
+            assert_eq!(back, precision);
+        }
+    }
+
+    #[test]
+    fn cache_fill_ratio_is_bounded_and_safe_at_zero() {
+        let stats = NarrationCacheStats {
+            chunks: 1,
+            bytes: 256,
+            max_bytes: 100,
+            oldest_used_at: None,
+        };
+        assert_eq!(
+            stats.fill_ratio(),
+            1.0,
+            "over-full clamps, it does not report 2.5"
+        );
+
+        let unbounded = NarrationCacheStats {
+            chunks: 0,
+            bytes: 0,
+            max_bytes: 0,
+            oldest_used_at: None,
+        };
+        assert_eq!(
+            unbounded.fill_ratio(),
+            0.0,
+            "no ceiling is not an infinite fraction"
+        );
+    }
+
+    #[test]
+    fn an_unavailable_engine_always_carries_its_reason() {
+        // The whole point of the field: a play button that produces nothing must
+        // be able to say why.
+        let info = EngineInfo::unavailable("kokoro-82m", "model not installed");
+        assert!(!info.available);
+        assert_eq!(info.reason.as_deref(), Some("model not installed"));
+    }
 }

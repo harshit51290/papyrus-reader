@@ -221,7 +221,7 @@ export function AudioDock() {
         {status.text ||
           (shown.usable
             ? STATE_LABEL[status.state]
-            : !isTauri()
+            : !isTauri() && status.engine.reason?.includes('not been loaded')
               ? 'Read aloud (Paradee 8M v1.2) runs in the desktop app.'
               : shown.detail)}
       </span>

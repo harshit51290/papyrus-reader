@@ -404,389 +404,6 @@ pub(crate) fn test_database() -> AppResult<Database> {
     Ok(db)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sample(path: &str) -> CreateDocumentParams {
-        CreateDocumentParams {
-            title: "Sample".into(),
-            author: "Author".into(),
-            path: path.into(),
-            hash: format!("hash-{path}"),
-            pages: 10,
-            file_size: 1000,
-            cover_path: None,
-            subject: None,
-            keywords: None,
-            creator: None,
-            producer: None,
-        }
-    }
-
-    #[test]
-    fn create_then_get_round_trips() {
-        let db = test_database().unwrap();
-        let created = create(&db, sample("/a.pdf")).unwrap();
-
-        assert!(!created.id.is_empty());
-        assert_eq!(created.title, "Sample");
-
-        let fetched = get(&db, &created.id).unwrap();
-        assert_eq!(fetched.path, "/a.pdf");
-        assert_eq!(fetched.pages, 10);
-    }
-
-    #[test]
-    fn duplicate_path_is_rejected() {
-        let db = test_database().unwrap();
-        create(&db, sample("/dup.pdf")).unwrap();
-
-        let err = create(&db, sample("/dup.pdf")).unwrap_err();
-        assert!(
-            matches!(err, AppError::Duplicate(_)),
-            "expected Duplicate, got {err:?}"
-        );
-    }
-
-    #[test]
-    fn get_missing_document_is_not_found() {
-        let db = test_database().unwrap();
-        let err = get(&db, "nope").unwrap_err();
-        assert!(matches!(err, AppError::NotFound(_)));
-    }
-
-    #[test]
-    fn delete_takes_the_documents_text_out_of_the_search_index() {
-        let db = test_database().unwrap();
-        let created = create(&db, sample("/indexed.pdf")).unwrap();
-        crate::services::search::index_document(
-            &db,
-            &created.id,
-            &[(1, "thermodynamics of entropy".to_string())],
-        )
-        .unwrap();
-        assert_eq!(
-            crate::services::search::indexed_page_count(&db, &created.id).unwrap(),
-            1,
-            "the document should be indexed before it is deleted"
-        );
-
-        delete(&db, &created.id).unwrap();
-
-        // `search_index` is an FTS5 virtual table, so it carries no foreign key
-        // and the row does not cascade with the document. A deleted book whose
-        // text stayed findable is a data-retention bug, not a stale result.
-        assert_eq!(
-            crate::services::search::indexed_page_count(&db, &created.id).unwrap(),
-            0,
-            "deleted text is still searchable"
-        );
-    }
-
-    #[test]
-    fn update_applies_only_provided_fields() {
-        let db = test_database().unwrap();
-        let created = create(&db, sample("/b.pdf")).unwrap();
-
-        let mut fields = std::collections::HashMap::new();
-        fields.insert("title".to_string(), serde_json::json!("Renamed"));
-        fields.insert("favorite".to_string(), serde_json::json!(true));
-
-        let updated = update(&db, &created.id, fields).unwrap();
-        assert_eq!(updated.title, "Renamed");
-        assert!(updated.favorite);
-        assert_eq!(updated.author, "Author", "untouched field must survive");
-    }
-
-    #[test]
-    fn progress_update_stamps_last_read_at() {
-        let db = test_database().unwrap();
-        let created = create(&db, sample("/c.pdf")).unwrap();
-        assert!(created.last_read_at.is_none());
-
-        let mut fields = std::collections::HashMap::new();
-        fields.insert("progress".to_string(), serde_json::json!(0.5));
-
-        let updated = update(&db, &created.id, fields).unwrap();
-        assert_eq!(updated.progress, 0.5);
-        assert!(updated.last_read_at.is_some());
-    }
-
-    #[test]
-    fn delete_removes_row() {
-        let db = test_database().unwrap();
-        let created = create(&db, sample("/d.pdf")).unwrap();
-
-        delete(&db, &created.id).unwrap();
-        assert!(get(&db, &created.id).is_err());
-    }
-
-    #[test]
-    fn search_query_filters_by_title_or_author() {
-        let db = test_database().unwrap();
-
-        let mut hit = sample("/e.pdf");
-        hit.title = "Dune".into();
-        create(&db, hit).unwrap();
-
-        let mut miss = sample("/f.pdf");
-        miss.title = "Neuromancer".into();
-        create(&db, miss).unwrap();
-
-        let found = list(
-            &db,
-            ListDocumentsParams {
-                search_query: Some("dun".into()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].title, "Dune");
-    }
-
-    #[test]
-    fn search_query_treats_wildcards_literally() {
-        let db = test_database().unwrap();
-        let mut doc = sample("/g.pdf");
-        doc.title = "100% Cotton".into();
-        create(&db, doc).unwrap();
-
-        // "%%%" must not match everything.
-        let found = list(
-            &db,
-            ListDocumentsParams {
-                search_query: Some("%%%".into()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert!(found.is_empty(), "wildcards must be escaped, not honoured");
-    }
-
-    #[test]
-    fn unknown_sort_field_is_rejected() {
-        let db = test_database().unwrap();
-        let err = list(
-            &db,
-            ListDocumentsParams {
-                sort_field: Some("path; DROP TABLE documents".into()),
-                ..Default::default()
-            },
-        )
-        .unwrap_err();
-        assert!(matches!(err, AppError::InvalidArgument(_)));
-    }
-
-    #[test]
-    fn injection_attempt_does_not_destroy_the_table() {
-        let db = test_database().unwrap();
-        create(&db, sample("/inj.pdf")).unwrap();
-
-        let _ = list(
-            &db,
-            ListDocumentsParams {
-                sort_field: Some("title; DROP TABLE documents".into()),
-                ..Default::default()
-            },
-        );
-
-        // The table must still be there and still hold the row.
-        let count: i64 = db
-            .conn()
-            .lock()
-            .unwrap()
-            .query_row("SELECT COUNT(*) FROM documents", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(count, 1);
-    }
-
-    #[test]
-    fn sorts_by_author() {
-        let db = test_database().unwrap();
-
-        let mut a = sample("/s1.pdf");
-        a.title = "Zeta".into();
-        a.author = "Zulu".into();
-        create(&db, a).unwrap();
-
-        let mut b = sample("/s2.pdf");
-        b.title = "Alpha".into();
-        b.author = "Alfa".into();
-        create(&db, b).unwrap();
-
-        let found = list(
-            &db,
-            ListDocumentsParams {
-                sort_field: Some("author".into()),
-                sort_direction: Some("asc".into()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-
-        assert_eq!(found[0].author, "Alfa");
-        assert_eq!(found[1].author, "Zulu");
-    }
-
-    #[test]
-    fn defaults_to_title_ascending() {
-        let db = test_database().unwrap();
-
-        let mut a = sample("/t1.pdf");
-        a.title = "Zeta".into();
-        create(&db, a).unwrap();
-
-        let mut b = sample("/t2.pdf");
-        b.title = "Alpha".into();
-        create(&db, b).unwrap();
-
-        let found = list(&db, ListDocumentsParams::default()).unwrap();
-        assert_eq!(found[0].title, "Alpha");
-        assert_eq!(found[1].title, "Zeta");
-    }
-
-    #[test]
-    fn read_status_filter_narrows_results() {
-        let db = test_database().unwrap();
-        create(&db, sample("/u1.pdf")).unwrap();
-        create(&db, sample("/u2.pdf")).unwrap();
-
-        let mut fields = std::collections::HashMap::new();
-        fields.insert("read_status".to_string(), serde_json::json!("finished"));
-        let all = list(&db, ListDocumentsParams::default()).unwrap();
-        update(&db, &all[0].id, fields).unwrap();
-
-        let finished = list(
-            &db,
-            ListDocumentsParams {
-                read_status: Some("finished".into()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_eq!(finished.len(), 1);
-
-        let unread = list(
-            &db,
-            ListDocumentsParams {
-                read_status: Some("unread".into()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_eq!(unread.len(), 1);
-    }
-
-    #[test]
-    fn favorite_filter_narrows_results() {
-        let db = test_database().unwrap();
-        let a = create(&db, sample("/v1.pdf")).unwrap();
-        create(&db, sample("/v2.pdf")).unwrap();
-
-        let mut fields = std::collections::HashMap::new();
-        fields.insert("favorite".to_string(), serde_json::json!(true));
-        update(&db, &a.id, fields).unwrap();
-
-        let favs = list(
-            &db,
-            ListDocumentsParams {
-                favorite: Some(true),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_eq!(favs.len(), 1);
-        assert_eq!(favs[0].id, a.id);
-    }
-
-    #[test]
-    fn limit_and_offset_page_through_results() {
-        let db = test_database().unwrap();
-        for i in 0..5 {
-            let mut doc = sample(&format!("/p{i}.pdf"));
-            doc.title = format!("Doc {i}");
-            create(&db, doc).unwrap();
-        }
-
-        let page = list(
-            &db,
-            ListDocumentsParams {
-                limit: Some(2),
-                offset: Some(2),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-
-        assert_eq!(page.len(), 2);
-        assert_eq!(page[0].title, "Doc 2");
-        assert_eq!(page[1].title, "Doc 3");
-    }
-
-    #[test]
-    fn stats_reflect_imports() {
-        let db = test_database().unwrap();
-        create(&db, sample("/h.pdf")).unwrap();
-        create(&db, sample("/i.pdf")).unwrap();
-
-        let s = stats(&db).unwrap();
-        assert_eq!(s.total_documents, 2);
-        assert_eq!(s.total_pages, 20);
-        assert_eq!(s.documents_unread, 2);
-    }
-
-    #[test]
-    fn stats_do_not_count_trashed_annotations() {
-        // A highlight in the trash is not one the reader still has, so counting
-        // it would leave the dashboard claiming markup that is not there.
-        let db = test_database().unwrap();
-        let doc = create(&db, sample("/j.pdf")).unwrap();
-
-        let conn = db.conn().lock().unwrap();
-        conn.execute(
-            "INSERT INTO annotations (id, document_id, page_number) VALUES ('a1', ?1, 1)",
-            [&doc.id],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO annotations (id, document_id, page_number, deleted_at) VALUES ('a2', ?1, 1, datetime('now'))",
-            [&doc.id],
-        )
-        .unwrap();
-        drop(conn);
-
-        assert_eq!(stats(&db).unwrap().total_annotations, 1);
-    }
-
-    #[test]
-    fn stats_do_not_count_the_apps_reading_position() {
-        // Every document the reader opens gets an `auto` bookmark recording
-        // where they were. Counting it would make the dashboard's bookmark
-        // total grow with reading rather than with bookmarking, and the reader
-        // would have no way to tell that from a bug.
-        let db = test_database().unwrap();
-        let doc = create(&db, sample("/k.pdf")).unwrap();
-
-        let conn = db.conn().lock().unwrap();
-        conn.execute(
-            "INSERT INTO bookmarks (id, document_id, page_number, title) VALUES ('b1', ?1, 3, 'mine')",
-            [&doc.id],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO bookmarks (id, document_id, page_number, kind) VALUES ('b2', ?1, 9, 'auto')",
-            [&doc.id],
-        )
-        .unwrap();
-        drop(conn);
-
-        assert_eq!(stats(&db).unwrap().total_bookmarks, 1);
-    }
-}
-
 // ===========================================================================
 // The library surface
 //
@@ -2835,4 +2452,387 @@ pub fn batch_move(db: &Database, ids: &[String], collection_id: &str) -> AppResu
         )?;
     }
     Ok(ids.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(path: &str) -> CreateDocumentParams {
+        CreateDocumentParams {
+            title: "Sample".into(),
+            author: "Author".into(),
+            path: path.into(),
+            hash: format!("hash-{path}"),
+            pages: 10,
+            file_size: 1000,
+            cover_path: None,
+            subject: None,
+            keywords: None,
+            creator: None,
+            producer: None,
+        }
+    }
+
+    #[test]
+    fn create_then_get_round_trips() {
+        let db = test_database().unwrap();
+        let created = create(&db, sample("/a.pdf")).unwrap();
+
+        assert!(!created.id.is_empty());
+        assert_eq!(created.title, "Sample");
+
+        let fetched = get(&db, &created.id).unwrap();
+        assert_eq!(fetched.path, "/a.pdf");
+        assert_eq!(fetched.pages, 10);
+    }
+
+    #[test]
+    fn duplicate_path_is_rejected() {
+        let db = test_database().unwrap();
+        create(&db, sample("/dup.pdf")).unwrap();
+
+        let err = create(&db, sample("/dup.pdf")).unwrap_err();
+        assert!(
+            matches!(err, AppError::Duplicate(_)),
+            "expected Duplicate, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn get_missing_document_is_not_found() {
+        let db = test_database().unwrap();
+        let err = get(&db, "nope").unwrap_err();
+        assert!(matches!(err, AppError::NotFound(_)));
+    }
+
+    #[test]
+    fn delete_takes_the_documents_text_out_of_the_search_index() {
+        let db = test_database().unwrap();
+        let created = create(&db, sample("/indexed.pdf")).unwrap();
+        crate::services::search::index_document(
+            &db,
+            &created.id,
+            &[(1, "thermodynamics of entropy".to_string())],
+        )
+        .unwrap();
+        assert_eq!(
+            crate::services::search::indexed_page_count(&db, &created.id).unwrap(),
+            1,
+            "the document should be indexed before it is deleted"
+        );
+
+        delete(&db, &created.id).unwrap();
+
+        // `search_index` is an FTS5 virtual table, so it carries no foreign key
+        // and the row does not cascade with the document. A deleted book whose
+        // text stayed findable is a data-retention bug, not a stale result.
+        assert_eq!(
+            crate::services::search::indexed_page_count(&db, &created.id).unwrap(),
+            0,
+            "deleted text is still searchable"
+        );
+    }
+
+    #[test]
+    fn update_applies_only_provided_fields() {
+        let db = test_database().unwrap();
+        let created = create(&db, sample("/b.pdf")).unwrap();
+
+        let mut fields = std::collections::HashMap::new();
+        fields.insert("title".to_string(), serde_json::json!("Renamed"));
+        fields.insert("favorite".to_string(), serde_json::json!(true));
+
+        let updated = update(&db, &created.id, fields).unwrap();
+        assert_eq!(updated.title, "Renamed");
+        assert!(updated.favorite);
+        assert_eq!(updated.author, "Author", "untouched field must survive");
+    }
+
+    #[test]
+    fn progress_update_stamps_last_read_at() {
+        let db = test_database().unwrap();
+        let created = create(&db, sample("/c.pdf")).unwrap();
+        assert!(created.last_read_at.is_none());
+
+        let mut fields = std::collections::HashMap::new();
+        fields.insert("progress".to_string(), serde_json::json!(0.5));
+
+        let updated = update(&db, &created.id, fields).unwrap();
+        assert_eq!(updated.progress, 0.5);
+        assert!(updated.last_read_at.is_some());
+    }
+
+    #[test]
+    fn delete_removes_row() {
+        let db = test_database().unwrap();
+        let created = create(&db, sample("/d.pdf")).unwrap();
+
+        delete(&db, &created.id).unwrap();
+        assert!(get(&db, &created.id).is_err());
+    }
+
+    #[test]
+    fn search_query_filters_by_title_or_author() {
+        let db = test_database().unwrap();
+
+        let mut hit = sample("/e.pdf");
+        hit.title = "Dune".into();
+        create(&db, hit).unwrap();
+
+        let mut miss = sample("/f.pdf");
+        miss.title = "Neuromancer".into();
+        create(&db, miss).unwrap();
+
+        let found = list(
+            &db,
+            ListDocumentsParams {
+                search_query: Some("dun".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].title, "Dune");
+    }
+
+    #[test]
+    fn search_query_treats_wildcards_literally() {
+        let db = test_database().unwrap();
+        let mut doc = sample("/g.pdf");
+        doc.title = "100% Cotton".into();
+        create(&db, doc).unwrap();
+
+        // "%%%" must not match everything.
+        let found = list(
+            &db,
+            ListDocumentsParams {
+                search_query: Some("%%%".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(found.is_empty(), "wildcards must be escaped, not honoured");
+    }
+
+    #[test]
+    fn unknown_sort_field_is_rejected() {
+        let db = test_database().unwrap();
+        let err = list(
+            &db,
+            ListDocumentsParams {
+                sort_field: Some("path; DROP TABLE documents".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::InvalidArgument(_)));
+    }
+
+    #[test]
+    fn injection_attempt_does_not_destroy_the_table() {
+        let db = test_database().unwrap();
+        create(&db, sample("/inj.pdf")).unwrap();
+
+        let _ = list(
+            &db,
+            ListDocumentsParams {
+                sort_field: Some("title; DROP TABLE documents".into()),
+                ..Default::default()
+            },
+        );
+
+        // The table must still be there and still hold the row.
+        let count: i64 = db
+            .conn()
+            .lock()
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM documents", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn sorts_by_author() {
+        let db = test_database().unwrap();
+
+        let mut a = sample("/s1.pdf");
+        a.title = "Zeta".into();
+        a.author = "Zulu".into();
+        create(&db, a).unwrap();
+
+        let mut b = sample("/s2.pdf");
+        b.title = "Alpha".into();
+        b.author = "Alfa".into();
+        create(&db, b).unwrap();
+
+        let found = list(
+            &db,
+            ListDocumentsParams {
+                sort_field: Some("author".into()),
+                sort_direction: Some("asc".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(found[0].author, "Alfa");
+        assert_eq!(found[1].author, "Zulu");
+    }
+
+    #[test]
+    fn defaults_to_title_ascending() {
+        let db = test_database().unwrap();
+
+        let mut a = sample("/t1.pdf");
+        a.title = "Zeta".into();
+        create(&db, a).unwrap();
+
+        let mut b = sample("/t2.pdf");
+        b.title = "Alpha".into();
+        create(&db, b).unwrap();
+
+        let found = list(&db, ListDocumentsParams::default()).unwrap();
+        assert_eq!(found[0].title, "Alpha");
+        assert_eq!(found[1].title, "Zeta");
+    }
+
+    #[test]
+    fn read_status_filter_narrows_results() {
+        let db = test_database().unwrap();
+        create(&db, sample("/u1.pdf")).unwrap();
+        create(&db, sample("/u2.pdf")).unwrap();
+
+        let mut fields = std::collections::HashMap::new();
+        fields.insert("read_status".to_string(), serde_json::json!("finished"));
+        let all = list(&db, ListDocumentsParams::default()).unwrap();
+        update(&db, &all[0].id, fields).unwrap();
+
+        let finished = list(
+            &db,
+            ListDocumentsParams {
+                read_status: Some("finished".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(finished.len(), 1);
+
+        let unread = list(
+            &db,
+            ListDocumentsParams {
+                read_status: Some("unread".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(unread.len(), 1);
+    }
+
+    #[test]
+    fn favorite_filter_narrows_results() {
+        let db = test_database().unwrap();
+        let a = create(&db, sample("/v1.pdf")).unwrap();
+        create(&db, sample("/v2.pdf")).unwrap();
+
+        let mut fields = std::collections::HashMap::new();
+        fields.insert("favorite".to_string(), serde_json::json!(true));
+        update(&db, &a.id, fields).unwrap();
+
+        let favs = list(
+            &db,
+            ListDocumentsParams {
+                favorite: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(favs.len(), 1);
+        assert_eq!(favs[0].id, a.id);
+    }
+
+    #[test]
+    fn limit_and_offset_page_through_results() {
+        let db = test_database().unwrap();
+        for i in 0..5 {
+            let mut doc = sample(&format!("/p{i}.pdf"));
+            doc.title = format!("Doc {i}");
+            create(&db, doc).unwrap();
+        }
+
+        let page = list(
+            &db,
+            ListDocumentsParams {
+                limit: Some(2),
+                offset: Some(2),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(page.len(), 2);
+        assert_eq!(page[0].title, "Doc 2");
+        assert_eq!(page[1].title, "Doc 3");
+    }
+
+    #[test]
+    fn stats_reflect_imports() {
+        let db = test_database().unwrap();
+        create(&db, sample("/h.pdf")).unwrap();
+        create(&db, sample("/i.pdf")).unwrap();
+
+        let s = stats(&db).unwrap();
+        assert_eq!(s.total_documents, 2);
+        assert_eq!(s.total_pages, 20);
+        assert_eq!(s.documents_unread, 2);
+    }
+
+    #[test]
+    fn stats_do_not_count_trashed_annotations() {
+        // A highlight in the trash is not one the reader still has, so counting
+        // it would leave the dashboard claiming markup that is not there.
+        let db = test_database().unwrap();
+        let doc = create(&db, sample("/j.pdf")).unwrap();
+
+        let conn = db.conn().lock().unwrap();
+        conn.execute(
+            "INSERT INTO annotations (id, document_id, page_number) VALUES ('a1', ?1, 1)",
+            [&doc.id],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO annotations (id, document_id, page_number, deleted_at) VALUES ('a2', ?1, 1, datetime('now'))",
+            [&doc.id],
+        )
+        .unwrap();
+        drop(conn);
+
+        assert_eq!(stats(&db).unwrap().total_annotations, 1);
+    }
+
+    #[test]
+    fn stats_do_not_count_the_apps_reading_position() {
+        // Every document the reader opens gets an `auto` bookmark recording
+        // where they were. Counting it would make the dashboard's bookmark
+        // total grow with reading rather than with bookmarking, and the reader
+        // would have no way to tell that from a bug.
+        let db = test_database().unwrap();
+        let doc = create(&db, sample("/k.pdf")).unwrap();
+
+        let conn = db.conn().lock().unwrap();
+        conn.execute(
+            "INSERT INTO bookmarks (id, document_id, page_number, title) VALUES ('b1', ?1, 3, 'mine')",
+            [&doc.id],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO bookmarks (id, document_id, page_number, kind) VALUES ('b2', ?1, 9, 'auto')",
+            [&doc.id],
+        )
+        .unwrap();
+        drop(conn);
+
+        assert_eq!(stats(&db).unwrap().total_bookmarks, 1);
+    }
 }
