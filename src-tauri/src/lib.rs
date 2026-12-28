@@ -73,6 +73,14 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // Seed the one data-directory answer every subsystem shares.
+            // On Android `dirs` has no answer and the fallback would be a
+            // relative path the sandbox cannot create; Tauri's own
+            // resolution names the app's files directory there, and the
+            // same directory the desktop derivation already used.
+            if let Ok(dir) = app.path().app_data_dir() {
+                crate::services::model_store::set_app_data_dir(dir);
+            }
             let db = Database::open(&data_dir().join("papyrus.db")).map_err(message)?;
             app.manage(AppState { db });
             // Feature 1007. The app's own log, in a file the reader can read

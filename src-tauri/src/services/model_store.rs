@@ -71,11 +71,32 @@ pub const DATA_DIR_NAME: &str = "com.papyrus.reader";
 
 // ── The data directory ──────────────────────────────────────────────────
 
+/// The data directory Tauri resolved for this app, when the shell has
+/// provided one.
+///
+/// `dirs::data_dir()` has no answer on Android (there is no `$HOME` to
+/// derive from), which used to leave a relative `./com.papyrus.reader`
+/// path the sandbox cannot create — the database then failed to open and
+/// the app aborted during setup. The shell seeds this from
+/// `app.path().app_data_dir()` before anything opens a file; on desktop
+/// that is the same directory `dirs` derives, so existing installs keep
+/// their library exactly where it is.
+static APP_DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Records the shell-resolved data directory. First call wins; later
+/// calls are ignored so the location cannot move mid-run.
+pub fn set_app_data_dir(path: PathBuf) {
+    let _ = APP_DATA_DIR.set(path);
+}
+
 /// The platform's standard per-user data directory, ignoring portable mode.
 ///
 /// Called by `services::system::standard_data_dir()` so portable mode
 /// resolution never recurses.
 pub fn platform_data_dir() -> PathBuf {
+    if let Some(dir) = APP_DATA_DIR.get() {
+        return dir.clone();
+    }
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(DATA_DIR_NAME)
