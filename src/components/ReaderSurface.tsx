@@ -1061,8 +1061,9 @@ export function ReaderSurface() {
       <header
         className={[
           // The toolbar has more controls than a narrow window can show.
-          // Scroll it sideways instead of clipping the last group.
-          'toolbar-scroll reader-chrome flex h-11 shrink-0 items-center gap-2 overflow-x-auto border-b border-border bg-surface/90 px-3 backdrop-blur-sm',
+          // Wrap onto a second row instead of clipping or sideways
+          // scrolling: every button stays on screen at any width.
+          'toolbar-scroll reader-chrome flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-surface/90 px-3 py-1 backdrop-blur-sm',
           // Feature 897: the toolbar at the bottom rather than the top. The
           // border moves with it, or a line is drawn above a toolbar that is
           // now at the bottom of the window.
@@ -1071,7 +1072,7 @@ export function ReaderSurface() {
       >
         <h1 className="min-w-0 truncate text-sm font-medium">{document.title}</h1>
 
-        <div className="flex items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
           {/* Progressive disclosure: search and the interface itself stay out
               of the way until asked. Ctrl+F does the same as the search
               toggle; the hide-interface toggle is the zen chrome mode, which
