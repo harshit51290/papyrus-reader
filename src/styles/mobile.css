@@ -114,9 +114,19 @@
     white-space: nowrap;
   }
 
-  .app-shell [aria-label='Read aloud'] span[class*='min-w-'] {
+  .app-shell [aria-label='Read aloud'] > * {
+    flex-shrink: 0;
+  }
+
+  /* The status sentence has no room on a phone row; the controls show
+     the state plainly enough. Errors (role=alert) still appear. */
+  .app-shell [aria-label='Read aloud'] span[class*='min-w-']:not([role='alert']) {
+    display: none;
+  }
+
+  .app-shell [aria-label='Read aloud'] span[class*='min-w-'][role='alert'] {
     min-width: 0;
-    max-width: 9rem;
+    max-width: 45vw;
     flex: 0 1 auto;
   }
 
