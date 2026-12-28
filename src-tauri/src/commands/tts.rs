@@ -18,7 +18,7 @@
 
 use std::path::PathBuf;
 
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 use crate::commands::CmdResult;
 use crate::database::models::{EngineInfo, NarrationCacheStats, NarrationPage, NarrationStatus};
@@ -26,16 +26,28 @@ use crate::database::Database;
 use crate::errors::{message, AppError, AppResult};
 use crate::services::tts::{
     self, ExportJob, ExportPlan, ExportResult, HistoryEntry, ImportReport, PronunciationRule,
-    SelfTest,
+    SelfTest, VoiceCatalog,
 };
 use crate::tts::runtime;
 use crate::AppState;
 
-/// Loads a document for narration and positions it at `page` (feature 271:
-/// the reader's current page).
-///
-/// Supplying text does not start playback; the reader presses play. Returns the
-/// status immediately so the dock can render before any audio exists.
+/// Runs synchronous blocking TTS/ONNX/eSpeak/ffmpeg/IO work off the async executor.
+async fn run_blocking<T, F>(work: F) -> CmdResult<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> AppResult<T> + Send + 'static,
+{
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| {
+            message(AppError::Other(format!(
+                "narration worker stopped unexpectedly: {e}"
+            )))
+        })?
+        .map_err(message)
+}
+
+/// Loads a document for narration and positions it at `page` (feature 271).
 #[tauri::command]
 pub async fn tts_open(
     state: State<'_, AppState>,
@@ -43,20 +55,19 @@ pub async fn tts_open(
     page: i64,
     text: String,
 ) -> CmdResult<NarrationStatus> {
-    tts::open(&state.db, runtime(), &document_id, page, &text).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::open(&db, runtime(), &document_id, page, &text)).await
 }
 
 /// Extends the page window (features 277, 300).
-///
-/// Called as the reader approaches the end of the window, so a page turn does not
-/// outrun the text the backend holds.
 #[tauri::command]
 pub async fn tts_supply_pages(
     state: State<'_, AppState>,
     document_id: String,
     pages: Vec<NarrationPage>,
 ) -> CmdResult<NarrationStatus> {
-    tts::supply_pages(&state.db, runtime(), &document_id, &pages).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::supply_pages(&db, runtime(), &document_id, &pages)).await
 }
 
 /// Starts or resumes playback (features 251, 253, 261, 262).
@@ -65,7 +76,8 @@ pub async fn tts_play(
     state: State<'_, AppState>,
     document_id: String,
 ) -> CmdResult<NarrationStatus> {
-    tts::play(&state.db, runtime(), &document_id).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::play(&db, runtime(), &document_id)).await
 }
 
 /// Suspends playback, keeping the queue so a resume is instant (features 252, 302).
@@ -74,7 +86,8 @@ pub async fn tts_pause(
     state: State<'_, AppState>,
     document_id: String,
 ) -> CmdResult<NarrationStatus> {
-    tts::pause(&state.db, runtime(), &document_id).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::pause(&db, runtime(), &document_id)).await
 }
 
 /// Stops and discards everything queued (feature 254).
@@ -83,20 +96,19 @@ pub async fn tts_stop(
     state: State<'_, AppState>,
     document_id: String,
 ) -> CmdResult<NarrationStatus> {
-    tts::stop(&state.db, runtime(), &document_id).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::stop(&db, runtime(), &document_id)).await
 }
 
 /// Sets the playback rate, 0.5 to 3.0 (features 261, 262).
-///
-/// Snapped to the nearest 0.05 and clamped to the range rather than rejected, so
-/// a slider dragged past its end gives the end.
 #[tauri::command]
 pub async fn tts_set_speed(
     state: State<'_, AppState>,
     document_id: String,
     speed: f64,
 ) -> CmdResult<NarrationStatus> {
-    tts::set_speed(&state.db, runtime(), &document_id, speed).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::set_speed(&db, runtime(), &document_id, speed)).await
 }
 
 /// Skips forward (positive) or backward (negative) by sentences (258, 259).
@@ -106,7 +118,8 @@ pub async fn tts_skip(
     document_id: String,
     delta: i64,
 ) -> CmdResult<NarrationStatus> {
-    tts::skip(&state.db, runtime(), &document_id, delta).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::skip(&db, runtime(), &document_id, delta)).await
 }
 
 /// Moves to one sentence — click-to-read, and the catch-up on resume (302).
@@ -117,19 +130,18 @@ pub async fn tts_seek_utterance(
     page: i64,
     utterance_index: u32,
 ) -> CmdResult<NarrationStatus> {
-    tts::seek(&state.db, runtime(), &document_id, page, utterance_index).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::seek(&db, runtime(), &document_id, page, utterance_index)).await
 }
 
 /// What the dock renders, and what scroll-following watches.
-///
-/// Also the only place the playhead advances, so the highlight moves with the
-/// voice rather than with a timer.
 #[tauri::command]
 pub async fn tts_status(
     state: State<'_, AppState>,
     document_id: String,
 ) -> CmdResult<NarrationStatus> {
-    tts::status(&state.db, runtime(), &document_id).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::status(&db, runtime(), &document_id)).await
 }
 
 /// Whether the page is following the voice (features 300, 301).
@@ -139,31 +151,78 @@ pub async fn tts_is_following() -> CmdResult<bool> {
 }
 
 /// What the speech engine is, and whether it can run (features 347, 348).
-///
-/// Returns a reason rather than an error: read-aloud being unavailable is a
-/// state the dock renders, not a failure the caller has to catch.
 #[tauri::command]
 pub async fn tts_engine_info() -> CmdResult<EngineInfo> {
-    Ok(tts::ensure_engine(runtime()))
+    run_blocking(|| Ok(tts::ensure_engine(runtime()))).await
+}
+
+/// Lists Paradee 8M v1.2 voices plus installed Kokoro voices and engine status.
+#[tauri::command]
+pub async fn tts_list_voices(
+    state: State<'_, AppState>,
+    document_id: Option<String>,
+) -> CmdResult<VoiceCatalog> {
+    let db = state.db.clone();
+    run_blocking(move || tts::list_voices(&db, runtime(), document_id.as_deref())).await
+}
+
+/// Validates and persists the active narration voice globally or per document.
+#[tauri::command]
+pub async fn tts_set_voice(
+    state: State<'_, AppState>,
+    voice: String,
+    document_id: Option<String>,
+) -> CmdResult<String> {
+    let db = state.db.clone();
+    run_blocking(move || tts::set_voice(&db, runtime(), &voice, document_id.as_deref())).await
+}
+
+/// Downloads and verifies Paradee 8M v1.2 into `<resolve_data_dir()>/voices/paradee/`,
+/// then clears cached backend errors and reloads Paradee.
+#[tauri::command]
+pub async fn tts_install_paradee(app: AppHandle) -> CmdResult<String> {
+    let emit = app.clone();
+    run_blocking(move || {
+        let report = crate::services::model_store::install_paradee(move |progress| {
+            let _ = emit.emit(crate::commands::model_store::PROGRESS_EVENT, progress);
+        })?;
+        if report.cancelled {
+            return Err(AppError::Tts("Paradee download was cancelled".into()));
+        }
+        runtime().reset_backend();
+        let data_dir = crate::services::system::resolve_data_dir();
+        let backend = runtime().ensure_backend(&data_dir)?;
+        Ok(backend.info().backend)
+    })
+    .await
+}
+
+/// Synthesizes and plays a single word using the active backend and voice (feature 387 fallback).
+#[tauri::command]
+pub async fn tts_speak_word(
+    state: State<'_, AppState>,
+    word: String,
+    voice: Option<String>,
+) -> CmdResult<bool> {
+    let db = state.db.clone();
+    run_blocking(move || tts::speak_word(&db, runtime(), &word, voice.as_deref())).await
 }
 
 /// The on-disk chunk cache's accounting (features 279, 280).
 #[tauri::command]
 pub async fn tts_cache_stats(state: State<'_, AppState>) -> CmdResult<NarrationCacheStats> {
-    tts::cache_stats(&state.db).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::cache_stats(&db)).await
 }
 
 /// Empties the chunk cache, returning how many sentences were dropped (280, 281).
 #[tauri::command]
 pub async fn tts_clear_cache(state: State<'_, AppState>) -> CmdResult<usize> {
-    tts::clear_cache(&state.db).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::clear_cache(&db)).await
 }
 
 /// Reads the reader's selection aloud (feature 272).
-///
-/// The selection is narrated on its own, and the page highlight is dropped
-/// rather than misapplied: a span inside the selection is not a span inside
-/// the page.
 #[tauri::command]
 pub async fn tts_read_selection(
     state: State<'_, AppState>,
@@ -171,15 +230,11 @@ pub async fn tts_read_selection(
     page: i64,
     text: String,
 ) -> CmdResult<NarrationStatus> {
-    tts::read_selection(&state.db, runtime(), &document_id, page, &text).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || tts::read_selection(&db, runtime(), &document_id, page, &text)).await
 }
 
 /// Writes the narration to a file (features 321–325, 327, 328, 330).
-///
-/// The format in the plan decides the writer: a WAV is written here, and the
-/// compressed formats go through the encoder. A machine with no encoder gets
-/// the *unavailable* result naming what is missing, which is an outcome
-/// rather than a failure.
 #[tauri::command]
 pub async fn tts_export(
     state: State<'_, AppState>,
@@ -187,39 +242,35 @@ pub async fn tts_export(
     plan: ExportPlan,
     output: String,
 ) -> CmdResult<ExportResult> {
-    export_inner(&state.db, &document_id, &plan, &output).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || export_inner(&db, &document_id, &plan, &output)).await
 }
 
 /// The sentences of a page, as the narrator will read them.
-///
-/// The panel's queue has to agree with the voice about which sentence is
-/// number three, so the segmentation comes from here rather than from a
-/// second copy in the browser.
 #[tauri::command]
 pub async fn tts_segment(
     document_id: String,
     page: i64,
     text: String,
 ) -> CmdResult<Vec<tts::NarrationSegment>> {
-    tts::segment_page(&document_id, page, &text).map_err(message)
+    run_blocking(move || tts::segment_page(&document_id, page, &text)).await
 }
 
 /// The jobs waiting to be exported (feature 329).
 #[tauri::command]
 pub async fn tts_export_queue(state: State<'_, AppState>) -> CmdResult<Vec<ExportJob>> {
-    export_queue_inner(&state.db).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || export_queue_inner(&db)).await
 }
 
 /// Adds a job to the export queue (features 326, 329).
-///
-/// The whole queue comes back, because a queue panel shows the queue rather
-/// than the one thing that changed.
 #[tauri::command]
 pub async fn tts_enqueue_export(
     state: State<'_, AppState>,
     job: ExportJob,
 ) -> CmdResult<Vec<ExportJob>> {
-    enqueue_export_inner(&state.db, job).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || enqueue_export_inner(&db, job)).await
 }
 
 /// The document's chapters, from its own outline (features 324, 327).
@@ -228,7 +279,8 @@ pub async fn tts_chapters(
     state: State<'_, AppState>,
     document_id: String,
 ) -> CmdResult<Vec<tts::ChapterRange>> {
-    chapters_inner(&state.db, &document_id).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || chapters_inner(&db, &document_id)).await
 }
 
 /// What the reader has listened to, newest first (feature 360).
@@ -238,13 +290,15 @@ pub async fn tts_history(
     document_id: String,
     limit: usize,
 ) -> CmdResult<Vec<HistoryEntry>> {
-    history_inner(&state.db, &document_id, limit).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || history_inner(&db, &document_id, limit)).await
 }
 
 /// The engine's self-test and its latency (features 349, 350).
 #[tauri::command]
 pub async fn tts_self_test(state: State<'_, AppState>) -> CmdResult<SelfTest> {
-    self_test_inner(&state.db).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || self_test_inner(&db)).await
 }
 
 /// Every pronunciation rule the reader has written (feature 309).
@@ -252,7 +306,8 @@ pub async fn tts_self_test(state: State<'_, AppState>) -> CmdResult<SelfTest> {
 pub async fn tts_pronunciation_rules(
     state: State<'_, AppState>,
 ) -> CmdResult<Vec<PronunciationRule>> {
-    pronunciation_rules_inner(&state.db).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || pronunciation_rules_inner(&db)).await
 }
 
 /// Adds a pronunciation rule, or replaces the one with the same id (309).
@@ -261,7 +316,8 @@ pub async fn tts_add_pronunciation_rule(
     state: State<'_, AppState>,
     rule: PronunciationRule,
 ) -> CmdResult<PronunciationRule> {
-    add_pronunciation_rule_inner(&state.db, rule).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || add_pronunciation_rule_inner(&db, rule)).await
 }
 
 /// Removes a pronunciation rule (features 309, 310).
@@ -270,13 +326,15 @@ pub async fn tts_remove_pronunciation_rule(
     state: State<'_, AppState>,
     id: String,
 ) -> CmdResult<bool> {
-    remove_pronunciation_rule_inner(&state.db, &id).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || remove_pronunciation_rule_inner(&db, &id)).await
 }
 
 /// The pronunciation rules as JSON, for the reader to keep a copy of (310).
 #[tauri::command]
 pub async fn tts_export_pronunciation_rules(state: State<'_, AppState>) -> CmdResult<String> {
-    export_pronunciation_rules_inner(&state.db).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || export_pronunciation_rules_inner(&db)).await
 }
 
 /// Reads a set of pronunciation rules from JSON and adds them (feature 310).
@@ -285,24 +343,48 @@ pub async fn tts_import_pronunciation_rules(
     state: State<'_, AppState>,
     json: String,
 ) -> CmdResult<ImportReport> {
-    import_pronunciation_rules_inner(&state.db, &json).map_err(message)
+    let db = state.db.clone();
+    run_blocking(move || import_pronunciation_rules_inner(&db, &json)).await
 }
 
 // ── The inner functions ────────────────────────────────────────────────
 
-/// Checks that a caller gave a path to write to.
-///
-/// The path is data, not a command: it is never handed to a shell, and the
-/// encoder receives it in its argument list. What it does get is a check that
-/// it is a path at all, because an empty string would otherwise become the
-/// current directory.
+/// Checks that a caller gave a safe non-empty path to write to.
 fn require_output_path(path: &str) -> AppResult<PathBuf> {
-    if path.trim().is_empty() {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
         return Err(AppError::InvalidArgument(
             "an output path is required".into(),
         ));
     }
-    Ok(PathBuf::from(path))
+    if trimmed.contains('\0') {
+        return Err(AppError::InvalidArgument(
+            "an output path cannot contain a null byte".into(),
+        ));
+    }
+    let pb = PathBuf::from(trimmed);
+    if pb
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(AppError::InvalidArgument(
+            "an output path cannot contain '..'".into(),
+        ));
+    }
+    if is_windows_drive_relative(trimmed) {
+        return Err(AppError::InvalidArgument(
+            "a drive-relative output path is not allowed".into(),
+        ));
+    }
+    Ok(pb)
+}
+
+fn is_windows_drive_relative(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    bytes.len() >= 2
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && !matches!(bytes.get(2), Some(b'\\') | Some(b'/'))
 }
 
 /// Writes the narration to a file.
@@ -313,15 +395,25 @@ fn export_inner(
     output: &str,
 ) -> AppResult<ExportResult> {
     let output = require_output_path(output)?;
+    let mut plan = plan.clone();
+    if let Some(cover) = plan
+        .cover_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        let cover_path = require_output_path(cover)?;
+        plan.cover_path = Some(cover_path.to_string_lossy().into_owned());
+    }
     if let Some(parent) = output.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)?;
         }
     }
     if plan.format == tts::ExportFormat::Wav {
-        tts::export_wav(db, document_id, plan, &output)
+        tts::export_wav(db, document_id, &plan, &output)
     } else {
-        tts::export_with_ffmpeg(db, document_id, plan, &output)
+        tts::export_with_ffmpeg(db, document_id, &plan, &output)
     }
 }
 

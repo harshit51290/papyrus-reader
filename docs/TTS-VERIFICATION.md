@@ -179,6 +179,37 @@ failure the bug above would have produced had it been a few decibels quieter.
 cd src-tauri && cargo test --test kokoro_synthesis -- --ignored --nocapture
 ```
 
+## Paradee 8M v1.2 verification (28 December 2026)
+
+Installed via `npm run paradee:install` (pinned to revision
+`ed2934d4df8a4fd891e29584c5e1104649409765` of `sahilmahendrakar/Paradee-8M-v1.2`,
+SHA-256 verified against `src-tauri/assets/paradee-manifest.json`):
+
+- `config.json` (1,827 bytes)
+- `tokenizer.json` (3,497 bytes)
+- `paradee_int8.onnx` (8,462,119 bytes)
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --test paradee_synthesis -- --ignored --nocapture
+```
+
+Measured on Linux Ubuntu 24.04 with `espeak-ng 1.51` (`en-us` and `en-gb`, CPU only, 3/3 passed in 2.61 s):
+
+| Voice         | Accent  | Samples | Rate     | Duration | Peak   | RMS     |
+| ------------- | ------- | ------- | -------- | -------- | ------ | ------- |
+| `af_heart`    | `en-us` | 87,600  | 24000 Hz | 3.65 s   | 15,259 | 0.05051 |
+| `bf_isabella` | `en-gb` | 85,800  | 24000 Hz | 3.58 s   | 15,578 | 0.08168 |
+| `am_puck`     | `en-us` | 91,800  | 24000 Hz | 3.83 s   | 23,923 | 0.08319 |
+| `bm_fable`    | `en-gb` | 85,800  | 24000 Hz | 3.58 s   | 14,719 | 0.04283 |
+
+Also verified by unit tests:
+- Single BOS/EOS framing (`[0, ...ids..., 0]`, no double zero-padding).
+- Distinct `en-us` vs `en-gb` phoneme streams.
+- Unknown voice ids refused by name.
+- Engine + speed scoped cache keys (`<doc>:<page>:<utt>:<voice>:<engine>:<speed_step>`).
+- Unit-speed synthesis with `rodio` rate control and retired-chunk duration subtraction in `advance_past`.
+- Live pronunciation rules applied in `NarrationSession::fill()`.
+
 ## What is still not proven
 
 - **The GPU arms.** The `cuda`, `directml` and `coreml` Cargo features compile
@@ -192,3 +223,6 @@ cd src-tauri && cargo test --test kokoro_synthesis -- --ignored --nocapture
   driver is wired, but a container with no sound card cannot prove playback.
   The synthesis, the caching, the queue and the sentence mapping are all
   proven; the speaker is not.
+- **Kokoro 82M live run on this Linux VM.** Only Paradee 8M v1.2 weights were
+  installed in this environment; `tests/kokoro_synthesis.rs` remains ignored
+  unless Kokoro weights are installed with `npm run kokoro:install`.

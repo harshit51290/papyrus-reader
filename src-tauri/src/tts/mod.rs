@@ -138,18 +138,25 @@ pub(crate) fn document_path(db: &Database, document_id: &str) -> AppResult<PathB
 /// Nothing about the *logic* depends on this being global. Every decision lives
 /// in [`NarrationSession`] and [`ChunkCache`], which take their dependencies as
 /// arguments and are tested without it. This type is the handle, not the policy.
+/// Tracks accumulated source-time milliseconds across rate changes and chunk
+/// retirements without losing precision.
+#[derive(Debug, Clone, Copy)]
+struct PlayheadClock {
+    last_tick: std::time::Instant,
+    accumulated_ms: f64,
+}
+
 #[derive(Default)]
 pub struct NarrationRuntime {
     session: Mutex<Option<NarrationSession>>,
     player: Mutex<Option<playback::Player>>,
     backend: Mutex<Option<Arc<dyn SynthesisBackend>>>,
     backend_error: Mutex<Option<String>>,
-    /// When the chunk now at the front of the queue started sounding.
-    ///
-    /// The one genuinely time-dependent value in the feature. It lives here so
-    /// [`NarrationSession`] stays a state machine a test can step one chunk at a
-    /// time rather than something that reaches for the wall clock.
-    started: Mutex<Option<std::time::Instant>>,
+    last_backend_name: Mutex<Option<String>>,
+    selected_voice: Mutex<Option<String>>,
+    audio_device_available: Mutex<Option<bool>>,
+    /// Tracks playback position inside the chunk currently at the front of the ring.
+    clock: Mutex<Option<PlayheadClock>>,
 }
 
 /// The process-wide runtime.
@@ -175,34 +182,109 @@ impl NarrationRuntime {
         guard.as_ref().map(f)
     }
 
-    /// Starts the playhead clock.
+    /// The currently selected narration voice (defaults to `af_heart`).
+    pub fn selected_voice(&self) -> String {
+        self.selected_voice
+            .lock()
+            .ok()
+            .and_then(|g| g.clone())
+            .unwrap_or_else(|| ChunkKey::DEFAULT_VOICE.to_string())
+    }
+
+    /// Sets the selected narration voice.
+    pub fn set_selected_voice(&self, voice: String) {
+        if let Ok(mut guard) = self.selected_voice.lock() {
+            *guard = Some(voice);
+        }
+    }
+
+    /// Whether an audio output device is known to be available.
+    ///
+    /// Defaults to `true` before playback is first attempted so startup never
+    /// touches the sound card.
+    pub fn audio_device_available(&self) -> bool {
+        self.audio_device_available
+            .lock()
+            .ok()
+            .and_then(|g| *g)
+            .unwrap_or(true)
+    }
+
+    /// Clears cached backend state and errors so the next call reloads from disk.
+    pub fn reset_backend(&self) {
+        if let Ok(mut guard) = self.backend.lock() {
+            *guard = None;
+        }
+        if let Ok(mut guard) = self.backend_error.lock() {
+            *guard = None;
+        }
+        if let Ok(mut guard) = self.last_backend_name.lock() {
+            *guard = None;
+        }
+    }
+
+    /// Starts the playhead clock at zero.
     pub fn reset_clock(&self) {
-        if let Ok(mut started) = self.started.lock() {
-            *started = Some(std::time::Instant::now());
+        self.reset_clock_at(0);
+    }
+
+    /// Starts the playhead clock from an existing offset in the current chunk.
+    pub fn reset_clock_at(&self, elapsed_ms: u64) {
+        if let Ok(mut clock) = self.clock.lock() {
+            *clock = Some(PlayheadClock {
+                last_tick: std::time::Instant::now(),
+                accumulated_ms: elapsed_ms as f64,
+            });
         }
     }
 
     /// Stops the playhead clock.
     pub fn stop_clock(&self) {
-        if let Ok(mut started) = self.started.lock() {
-            *started = None;
+        if let Ok(mut clock) = self.clock.lock() {
+            *clock = None;
         }
     }
 
     /// How far into the current chunk the reader is, in source-time milliseconds.
     ///
-    /// Scaled by the chosen speed: at 2.0× the same wall-clock second is two
-    /// seconds into the sentence, and the highlight has to move at the rate the
-    /// voice moves.
-    pub fn elapsed_ms(&self, speed: f64) -> u64 {
-        let Ok(guard) = self.started.lock() else {
+    /// Scaled by the effective playback rate (`speed / pitch_multiplier`).
+    pub fn elapsed_ms(&self, rate: f64) -> u64 {
+        let Ok(guard) = self.clock.lock() else {
             return 0;
         };
-        let Some(started) = *guard else {
+        let Some(clock) = *guard else {
             return 0;
         };
-        let wall = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        (wall as f64 * speed.max(0.0)) as u64
+        let delta_ms = clock.last_tick.elapsed().as_secs_f64() * 1000.0 * rate.max(0.0);
+        (clock.accumulated_ms + delta_ms).max(0.0) as u64
+    }
+
+    /// Advances the clock's accumulated baseline at `rate` and returns the
+    /// total elapsed source milliseconds. Used before changing speed or pitch
+    /// so the previous rate is preserved accurately.
+    pub fn commit_clock(&self, rate: f64) -> u64 {
+        let Ok(mut guard) = self.clock.lock() else {
+            return 0;
+        };
+        let Some(clock) = guard.as_mut() else {
+            return 0;
+        };
+        let now = std::time::Instant::now();
+        let delta_ms = now.duration_since(clock.last_tick).as_secs_f64() * 1000.0 * rate.max(0.0);
+        clock.accumulated_ms = (clock.accumulated_ms + delta_ms).max(0.0);
+        clock.last_tick = now;
+        clock.accumulated_ms as u64
+    }
+
+    /// Sets the clock offset inside the currently playing chunk after retiring
+    /// completed chunks.
+    pub fn set_clock_elapsed(&self, elapsed_ms: u64) {
+        if let Ok(mut guard) = self.clock.lock() {
+            if let Some(clock) = guard.as_mut() {
+                clock.accumulated_ms = elapsed_ms as f64;
+                clock.last_tick = std::time::Instant::now();
+            }
+        }
     }
 
     /// Installs the session for `document_id`.
@@ -220,79 +302,56 @@ impl NarrationRuntime {
         self.close_player();
     }
 
-    /// The backend, if one could be loaded.
+    /// The backend, if a usable one has been loaded.
     pub fn backend(&self) -> Option<Arc<dyn SynthesisBackend>> {
         self.backend.lock().ok().and_then(|g| g.clone())
     }
 
-    /// Loads the backend once, caching the failure reason for the dock.
-    ///
-    /// The failure is remembered rather than retried per utterance: loading
-    /// involves opening a model file, and a reader who presses play on a machine
-    /// with no voice pack installed should get one clear message, not one per
-    /// sentence.
+    /// Loads a usable backend (preferring Paradee 8M when installed, falling back
+    /// to Kokoro 82M). Unusable backends are never cached, and subsequent calls
+    /// retry after an error so installing weights or eSpeak NG takes effect
+    /// without restarting the app.
     pub fn ensure_backend(&self, data_dir: &Path) -> AppResult<Arc<dyn SynthesisBackend>> {
         if let Some(existing) = self.backend() {
             return Ok(existing);
         }
-        // Paradee 8M v1.2 is tried first when installed: the same audio
-        // geometry at 3.7% of the bytes, English only, four voices. Its
-        // British phonemizers are built inside `ParadeeBackend::load` — an
-        // `en-gb` eSpeak — because a `bf_*`/`bm_*` voice read by `en-us`
-        // would be an American voice with British training data. Absence
-        // falls through to Kokoro silently; a partial install surfaces its
-        // own error instead of masquerading as a different engine.
+
+        let mut paradee_error: Option<AppError> = None;
         let paradee_dir = data_dir.join(engine::PARADEE_MODEL_SUBDIR);
         match ParadeeBackend::load(&paradee_dir) {
             Ok(backend) => {
                 let info = backend.info();
-                let arc: Arc<dyn SynthesisBackend> = Arc::new(backend);
-                if let Ok(mut guard) = self.backend.lock() {
-                    *guard = Some(arc.clone());
-                }
-                if !info.available {
-                    if let Ok(mut guard) = self.backend_error.lock() {
-                        *guard = info
-                            .reason
-                            .clone()
-                            .or_else(|| Some("the speech engine is not ready".to_string()));
+                if info.available {
+                    let arc: Arc<dyn SynthesisBackend> = Arc::new(backend);
+                    if let Ok(mut guard) = self.backend.lock() {
+                        *guard = Some(arc.clone());
                     }
+                    if let Ok(mut guard) = self.backend_error.lock() {
+                        *guard = None;
+                    }
+                    if let Ok(mut guard) = self.last_backend_name.lock() {
+                        *guard = Some(ChunkKey::PARADEE_ENGINE.to_string());
+                    }
+                    return Ok(arc);
                 }
-                return Ok(arc);
+                let reason = info
+                    .reason
+                    .unwrap_or_else(|| "the Paradee speech engine is not ready".to_string());
+                log::warn!("Paradee loaded but is unavailable: {reason}");
+                paradee_error = Some(AppError::Tts(reason));
             }
             Err(e) => {
                 let message = e.to_string();
-                // Missing weights is the honest "not installed" state: fall
-                // through and let Kokoro decide what this machine can do. A
-                // present-but-unreadable install is a different state, and a
-                // reader who is told that reads nothing, not silence in a
-                // voice they did not choose.
                 if message.starts_with("Paradee model not found") {
                     log::info!("no Paradee pack installed: {message}");
                 } else {
-                    if let Ok(mut guard) = self.backend_error.lock() {
-                        *guard = Some(message);
-                    }
-                    return Err(e);
+                    log::warn!("Paradee failed to load, attempting Kokoro fallback: {message}");
+                    paradee_error = Some(e);
                 }
             }
         }
 
         let model_dir = data_dir.join(MODEL_SUBDIR);
-
-        // The text frontend is optional at *load* time and required at
-        // *synthesis* time, and the difference matters.
-        //
-        // Kokoro does not read text: it reads phoneme ids. A model with no
-        // frontend produces a waveform shaped like speech and nothing like
-        // words, so the frontend is not optional in any meaningful sense. But
-        // eSpeak NG is a desktop dependency, and a machine without it should
-        // still be able to load the model — so the dock can report what is
-        // missing rather than reporting nothing at all.
-        //
-        // The specific reason is kept, because "eSpeak NG was not found, and
-        // read-aloud needs eSpeak NG 1.50 or newer" sends the reader to a
-        // different place than "no text frontend is installed".
         let (phonemizer, frontend_reason) = match EspeakPhonemizer::discover(&model_dir) {
             Ok(frontend) => (Some(Box::new(frontend) as Box<dyn Phonemizer>), None),
             Err(e) => (None, Some(e.to_string())),
@@ -301,28 +360,49 @@ impl NarrationRuntime {
         match KokoroBackend::load(&model_dir, &model_dir, phonemizer) {
             Ok(backend) => {
                 let info = backend.info();
-                let arc: Arc<dyn SynthesisBackend> = Arc::new(backend);
-                if let Ok(mut guard) = self.backend.lock() {
-                    *guard = Some(arc.clone());
-                }
-                if !info.available {
-                    // The frontend's own reason is more useful than the
-                    // generic one the backend reports.
-                    let reason = frontend_reason
-                        .or_else(|| info.reason.clone())
-                        .unwrap_or_else(|| "the speech engine is not ready".to_string());
-                    if let Ok(mut guard) = self.backend_error.lock() {
-                        *guard = Some(reason);
+                if info.available {
+                    let arc: Arc<dyn SynthesisBackend> = Arc::new(backend);
+                    if let Ok(mut guard) = self.backend.lock() {
+                        *guard = Some(arc.clone());
                     }
+                    if let Ok(mut guard) = self.backend_error.lock() {
+                        *guard = None;
+                    }
+                    if let Ok(mut guard) = self.last_backend_name.lock() {
+                        *guard = Some(ChunkKey::DEFAULT_ENGINE.to_string());
+                    }
+                    return Ok(arc);
                 }
-                Ok(arc)
+                let reason = frontend_reason
+                    .or(info.reason)
+                    .unwrap_or_else(|| "the Kokoro speech engine is not ready".to_string());
+                if let Some(p_err) = paradee_error {
+                    let msg = p_err.to_string();
+                    self.record_backend_error(ChunkKey::PARADEE_ENGINE, &msg);
+                    return Err(p_err);
+                }
+                self.record_backend_error(ChunkKey::DEFAULT_ENGINE, &reason);
+                Err(AppError::Tts(reason))
             }
             Err(e) => {
-                if let Ok(mut reason) = self.backend_error.lock() {
-                    *reason = Some(e.to_string());
+                if let Some(p_err) = paradee_error {
+                    let msg = p_err.to_string();
+                    self.record_backend_error(ChunkKey::PARADEE_ENGINE, &msg);
+                    return Err(p_err);
                 }
+                let msg = e.to_string();
+                self.record_backend_error(ChunkKey::DEFAULT_ENGINE, &msg);
                 Err(e)
             }
+        }
+    }
+
+    fn record_backend_error(&self, backend_name: &str, message: &str) {
+        if let Ok(mut name) = self.last_backend_name.lock() {
+            *name = Some(backend_name.to_string());
+        }
+        if let Ok(mut reason) = self.backend_error.lock() {
+            *reason = Some(message.to_string());
         }
     }
 
@@ -331,26 +411,53 @@ impl NarrationRuntime {
         self.backend_error.lock().ok().and_then(|g| g.clone())
     }
 
-    /// What the dock should show before anything is loaded.
+    /// What the dock should show before or after the engine is loaded.
     pub fn engine_info(&self) -> EngineInfo {
+        let selected_voice = self.selected_voice();
+        let audio_ok = self.audio_device_available();
         if let Some(backend) = self.backend() {
             let mut info = backend.info();
+            if self
+                .selected_voice
+                .lock()
+                .ok()
+                .and_then(|g| g.clone())
+                .is_some()
+            {
+                info.voice = selected_voice;
+            }
+            info.audio_device_available = audio_ok;
             if !info.available {
-                // A specific reason beats a generic one. The backend knows
-                // *that* it has no text frontend; `ensure_backend` knows
-                // *why*.
                 if let Some(reason) = self.backend_error() {
                     info.reason = Some(reason);
                 }
             }
             return info;
         }
-        match self.backend_error() {
-            Some(reason) => EngineInfo::unavailable("kokoro-82m", &reason),
+        let backend_name = self
+            .last_backend_name
+            .lock()
+            .ok()
+            .and_then(|g| g.clone())
+            .unwrap_or_else(|| {
+                let paradee = crate::services::system::resolve_data_dir()
+                    .join(engine::PARADEE_MODEL_SUBDIR)
+                    .join(engine::PARADEE_MODEL_FILE);
+                if paradee.is_file() {
+                    ChunkKey::PARADEE_ENGINE.to_string()
+                } else {
+                    ChunkKey::DEFAULT_ENGINE.to_string()
+                }
+            });
+        let mut info = match self.backend_error() {
+            Some(reason) => EngineInfo::unavailable(&backend_name, &reason),
             None => {
-                EngineInfo::unavailable("kokoro-82m", "the speech engine has not been loaded yet")
+                EngineInfo::unavailable(&backend_name, "the speech engine has not been loaded yet")
             }
-        }
+        };
+        info.voice = selected_voice;
+        info.audio_device_available = audio_ok;
+        info
     }
 
     /// The audio device, opening it on first use.
@@ -358,11 +465,23 @@ impl NarrationRuntime {
         if self.player.lock().map(|g| g.is_some()).unwrap_or(false) {
             return Ok(());
         }
-        let player = playback::Player::open()?;
-        if let Ok(mut guard) = self.player.lock() {
-            *guard = Some(player);
+        match playback::Player::open() {
+            Ok(player) => {
+                if let Ok(mut ok) = self.audio_device_available.lock() {
+                    *ok = Some(true);
+                }
+                if let Ok(mut guard) = self.player.lock() {
+                    *guard = Some(player);
+                }
+                Ok(())
+            }
+            Err(e) => {
+                if let Ok(mut ok) = self.audio_device_available.lock() {
+                    *ok = Some(false);
+                }
+                Err(e)
+            }
         }
-        Ok(())
     }
 
     /// Runs `f` against the audio device, if one is open.

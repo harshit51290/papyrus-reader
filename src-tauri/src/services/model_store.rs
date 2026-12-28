@@ -71,20 +71,43 @@ pub const DATA_DIR_NAME: &str = "com.papyrus.reader";
 
 // ── The data directory ──────────────────────────────────────────────────
 
-/// The per-user data directory for this platform.
+/// The platform's standard per-user data directory, ignoring portable mode.
 ///
-/// Falls back to the working directory only when the platform offers no data
-/// directory at all, which is the same fallback the other two copies use;
-/// anything the app writes afterwards will fail loudly if it is not writable.
-pub fn data_dir() -> PathBuf {
+/// Called by `services::system::standard_data_dir()` so portable mode
+/// resolution never recurses.
+pub fn platform_data_dir() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(DATA_DIR_NAME)
 }
 
-/// Where the voice pack lives.
+/// The active application data directory (portable mode takes precedence).
+pub fn data_dir() -> PathBuf {
+    crate::services::system::resolve_data_dir()
+}
+
+/// Where the Kokoro voice pack lives.
 pub fn pack_dir() -> PathBuf {
     data_dir().join(crate::tts::MODEL_SUBDIR)
+}
+
+/// Where the Paradee voice pack lives.
+pub fn paradee_pack_dir() -> PathBuf {
+    data_dir().join(crate::tts::engine::PARADEE_MODEL_SUBDIR)
+}
+
+/// Whether the Paradee model weights are present under `root`.
+pub fn paradee_installed_in(root: &Path) -> bool {
+    root.join(crate::tts::engine::PARADEE_MODEL_SUBDIR)
+        .join(crate::tts::engine::PARADEE_MODEL_FILE)
+        .is_file()
+}
+
+/// Whether the Kokoro model weights are present under `root`.
+pub fn kokoro_installed_in(root: &Path) -> bool {
+    root.join(crate::tts::MODEL_SUBDIR)
+        .join(crate::tts::engine::KOKORO_MODEL_FILE)
+        .is_file()
 }
 
 // ── Real files ──────────────────────────────────────────────────────────
@@ -102,7 +125,7 @@ pub struct FsStore {
 }
 
 impl FsStore {
-    /// A store rooted at the platform data directory.
+    /// A store rooted at the active data directory.
     pub fn new() -> Self {
         Self { root: data_dir() }
     }
@@ -126,14 +149,14 @@ impl FsStore {
         Ok(self.root.join(key))
     }
 
-    /// Whether the voice-pack directory can actually be written to.
-    ///
-    /// Checked before a large download starts, because finding out at 90 MB
-    /// that the sandbox refuses the write costs the reader the whole transfer.
-    /// The probe writes and deletes one byte, which is the only question worth
-    /// asking: does this directory accept a file.
+    /// Whether the Kokoro voice-pack directory can actually be written to.
     pub fn check_destination(&self) -> AppResult<()> {
-        let dir = self.root.join(crate::tts::MODEL_SUBDIR);
+        self.check_destination_for(crate::tts::MODEL_SUBDIR)
+    }
+
+    /// Whether `subdir` inside the data directory can be written to.
+    pub fn check_destination_for(&self, subdir: &str) -> AppResult<()> {
+        let dir = self.root.join(subdir);
         std::fs::create_dir_all(&dir).map_err(|e| unusable_destination(&dir, &e))?;
         let probe = dir.join(".papyrus-write-probe");
         std::fs::write(&probe, b"0").map_err(|e| unusable_destination(&dir, &e))?;
@@ -213,10 +236,18 @@ impl Store for FsStore {
         match std::fs::rename(&from, &to) {
             Ok(()) => Ok(()),
             // Two different volumes, so a rename cannot span them: copy
-            // instead. Still never a partial file under the installed name,
-            // because the copy target is only reached once every byte is there.
+            // instead, then remove the source file so temp partials do not linger.
             Err(e) if is_cross_device(&e) => match std::fs::copy(&from, &to) {
-                Ok(_) => Ok(()),
+                Ok(_) => {
+                    if let Err(rm_err) = std::fs::remove_file(&from) {
+                        log::warn!(
+                            "cross-device replace copied {} to {} but could not remove source: {rm_err}",
+                            from.display(),
+                            to.display()
+                        );
+                    }
+                    Ok(())
+                }
                 Err(_) => Err(AppError::Io(e)),
             },
             Err(e) => Err(AppError::Io(e)),
@@ -233,18 +264,19 @@ impl Store for FsStore {
     }
 
     fn disk_bytes(&self) -> AppResult<u64> {
-        // The voice pack's footprint, not the whole data directory: the
-        // database and the settings file are not this feature's storage, and a
-        // settings screen that reported them would overstate the cost of the
-        // thing the reader is deciding about.
-        let dir = self.root.join(crate::tts::MODEL_SUBDIR);
-        if !dir.is_dir() {
-            return Ok(0);
-        }
-        let mut total = 0;
-        for entry in walkdir::WalkDir::new(&dir).into_iter().flatten() {
-            if entry.file_type().is_file() {
-                total += entry.metadata().map(|m| m.len()).unwrap_or(0);
+        let mut total = 0u64;
+        for subdir in [
+            crate::tts::MODEL_SUBDIR,
+            crate::tts::engine::PARADEE_MODEL_SUBDIR,
+        ] {
+            let dir = self.root.join(subdir);
+            if !dir.is_dir() {
+                continue;
+            }
+            for entry in walkdir::WalkDir::new(&dir).into_iter().flatten() {
+                if entry.file_type().is_file() {
+                    total = total.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+                }
             }
         }
         Ok(total)
@@ -605,6 +637,45 @@ pub fn storage() -> AppResult<StorageUsage> {
     StorageUsage::measure(KokoroManifest::embedded(), &FsStore::new())
 }
 
+/// Installs the Paradee 8M v1.2 int8 model and support files under
+/// `<resolve_data_dir()>/voices/paradee/` with resumable Range downloads and
+/// SHA-256 verification.
+pub fn install_paradee<P>(on_progress: P) -> AppResult<InstallReport>
+where
+    P: Fn(Progress) + Send + Sync + 'static,
+{
+    let manifest = model_store::ParadeeManifest::embedded();
+    let artifacts = manifest.resolve_default()?;
+    let store = FsStore::new();
+    store.check_destination_for(crate::tts::engine::PARADEE_MODEL_SUBDIR)?;
+
+    let cancel = downloads().begin()?;
+    let _slot_guard = DownloadSlotGuard {
+        downloads: downloads(),
+        cancel: &cancel,
+    };
+    model_store::Installer {
+        manifest: KokoroManifest::embedded(),
+        store: &store,
+        source: &HttpSource::new(),
+        on_progress: &on_progress,
+        cancel: &cancel,
+    }
+    .install(&artifacts)
+}
+
+/// Releases the global download slot even if the installer panics.
+struct DownloadSlotGuard<'a> {
+    downloads: &'a Downloads,
+    cancel: &'a Cancel,
+}
+
+impl Drop for DownloadSlotGuard<'_> {
+    fn drop(&mut self) {
+        self.downloads.finish(self.cancel);
+    }
+}
+
 fn run<P>(
     manifest: &KokoroManifest,
     request: Vec<ArtifactRef>,
@@ -619,16 +690,18 @@ where
 
     let artifacts = manifest.resolve(&request)?;
     let cancel = downloads().begin()?;
-    let result = model_store::Installer {
+    let _slot_guard = DownloadSlotGuard {
+        downloads: downloads(),
+        cancel: &cancel,
+    };
+    model_store::Installer {
         manifest,
         store: &store,
         source: &HttpSource::new(),
         on_progress: &on_progress,
         cancel: &cancel,
     }
-    .install(&artifacts);
-    downloads().finish(&cancel);
-    result
+    .install(&artifacts)
 }
 
 #[cfg(test)]

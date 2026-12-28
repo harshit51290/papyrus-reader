@@ -27,7 +27,7 @@ RC.EXE not found. Install the 'Desktop development with C++' workload
     }
 }
 
-Push-Location $PSScriptRoot
+Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     & npm run tauri @args
     exit $LASTEXITCODE

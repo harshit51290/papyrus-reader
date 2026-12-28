@@ -368,14 +368,18 @@ pub fn pregenerate_page(
     let cache = ChunkCache::new(db);
     let mut made = 0usize;
 
+    let engine_name = backend.info().backend;
     for utterance in crate::tts::segment::utterances_for_page(document_id, page, text) {
-        let key = ChunkKey {
-            document_id: document_id.to_string(),
+        let key = ChunkKey::for_synthesis(
+            document_id,
             page,
-            index: utterance.index,
-            voice: voice.to_string(),
-        };
+            utterance.index,
+            voice,
+            &engine_name,
+            crate::tts::playback::DEFAULT_STEP,
+        );
         key.validated_voice()?;
+        key.validated_engine()?;
 
         let spoken = utterance.text.clone();
         let cached = cache.get(&key, &spoken)?.is_some();

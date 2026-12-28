@@ -11,7 +11,7 @@ use crate::errors::AppResult;
 ///
 /// Public so the database tests can assert against it instead of a literal that
 /// drifts the moment a migration is added.
-pub const CURRENT_VERSION: i32 = 11;
+pub const CURRENT_VERSION: i32 = 12;
 
 /// Applies all migrations that have not yet been run.
 pub fn run_all(conn: &Connection) -> AppResult<()> {
@@ -49,6 +49,9 @@ pub fn run_all(conn: &Connection) -> AppResult<()> {
     }
     if version < 11 {
         migrate_v11(conn)?;
+    }
+    if version < 12 {
+        migrate_v12(conn)?;
     }
 
     conn.pragma_update(None, "user_version", CURRENT_VERSION)?;
@@ -141,6 +144,34 @@ fn migrate_v11(conn: &Connection) -> AppResult<()> {
         ",
     )?;
 
+    Ok(())
+}
+
+/// Migration v12 — scope audio chunk cache entries by engine and quantized speed.
+///
+/// Existing rows default to `'kokoro-82m'` and speed step `20` (`1.00×`) so
+/// upgrades preserve cached audio without colliding with Paradee 8M or
+/// speed-specific rows.
+fn migrate_v12(conn: &Connection) -> AppResult<()> {
+    add_column_if_missing(
+        conn,
+        "audio_chunks",
+        "engine",
+        "TEXT NOT NULL DEFAULT 'kokoro-82m'",
+    )?;
+    add_column_if_missing(
+        conn,
+        "audio_chunks",
+        "speed_step",
+        "INTEGER NOT NULL DEFAULT 20",
+    )?;
+    conn.execute_batch(
+        "
+        DROP INDEX IF EXISTS idx_audio_chunks_identity;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_audio_chunks_identity
+            ON audio_chunks(document_id, page_number, utterance_index, voice, engine, speed_step);
+        ",
+    )?;
     Ok(())
 }
 
@@ -1515,6 +1546,41 @@ mod tests {
             [],
         );
         assert!(clash.is_err(), "one sentence has one audio per voice");
+    }
+
+    #[test]
+    fn test_v12_separates_audio_chunks_by_engine_and_speed() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        run_all(&conn).unwrap();
+
+        conn.execute(
+            "INSERT INTO documents (id, title, path, hash) VALUES ('d1', 'T', '/a.pdf', 'h')",
+            [],
+        )
+        .unwrap();
+
+        for (id, engine, speed_step) in [
+            ("k20", "kokoro-82m", 20),
+            ("p20", "paradee-8m", 20),
+            ("p30", "paradee-8m", 30),
+        ] {
+            conn.execute(
+                "INSERT INTO audio_chunks \
+                 (id, document_id, page_number, utterance_index, voice, engine, speed_step, audio) \
+                 VALUES (?1, 'd1', 1, 0, 'af_heart', ?2, ?3, x'00')",
+                rusqlite::params![id, engine, speed_step],
+            )
+            .unwrap();
+        }
+
+        let clash = conn.execute(
+            "INSERT INTO audio_chunks \
+             (id, document_id, page_number, utterance_index, voice, engine, speed_step, audio) \
+             VALUES ('dup', 'd1', 1, 0, 'af_heart', 'paradee-8m', 20, x'00')",
+            [],
+        );
+        assert!(clash.is_err(), "duplicate engine+speed_step must fail");
     }
 
     #[test]

@@ -283,7 +283,7 @@ pub fn system_save_update(
 /// Launch the saved Windows installer. Other platforms get a clear refusal.
 #[tauri::command]
 pub fn system_install_update(path: String) -> CmdResult<()> {
-    crate::services::updates::install_update(&path).map_err(message)
+    crate::services::updates::install_update_in(&path, &system::resolve_data_dir()).map_err(message)
 }
 
 #[cfg(test)]

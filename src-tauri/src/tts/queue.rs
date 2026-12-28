@@ -457,7 +457,10 @@ mod tests {
         ring.push(chunk(7, 4, 24));
         assert_eq!(
             ring.protected_ids(),
-            vec!["d1:7:3:af_heart".to_string(), "d1:7:4:af_heart".to_string()]
+            vec![
+                "d1:7:3:af_heart:kokoro-82m:20".to_string(),
+                "d1:7:4:af_heart:kokoro-82m:20".to_string()
+            ]
         );
     }
 

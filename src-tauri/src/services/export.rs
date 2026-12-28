@@ -982,11 +982,16 @@ fn embedded_file_content(document: &lopdf::Document, spec: &lopdf::Dictionary) -
 /// made the file. A name with a path separator in it would write outside
 /// the output directory.
 fn is_safe_embedded_name(name: &str) -> bool {
+    let is_drive_prefixed =
+        name.len() >= 2 && name.as_bytes()[0].is_ascii_alphabetic() && name.as_bytes()[1] == b':';
     !name.is_empty()
+        && !is_drive_prefixed
         && !name.contains('/')
         && !name.contains('\\')
+        && !name.contains(':')
         && !name.contains("..")
         && !name.contains('\0')
+        && !name.chars().any(char::is_control)
         && name != "."
         && !Path::new(name).is_absolute()
 }

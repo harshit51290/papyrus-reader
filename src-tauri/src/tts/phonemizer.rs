@@ -251,12 +251,50 @@ pub fn discover_espeak() -> AppResult<PathBuf> {
     )))
 }
 
-/// Runs `--version` to confirm a candidate really is eSpeak NG and to capture
-/// the version.
+/// Minimum eSpeak NG version required to match the Kokoro/Paradee IPA symbol inventory.
+pub const MIN_ESPEAK_VERSION: (u32, u32) = (1, 50);
+
+/// Parses `(major, minor)` from an `espeak-ng --version` banner, e.g.
+/// `"eSpeak NG text-to-speech: 1.51  Data at: ..."`.
+pub fn parse_espeak_version(banner: &str) -> Option<(u32, u32)> {
+    for token in banner.split_whitespace() {
+        let trimmed = token.trim_matches(|c: char| !c.is_ascii_digit() && c != '.');
+        let mut parts = trimmed.split('.');
+        let Some(major) = parts.next().and_then(|p| p.parse::<u32>().ok()) else {
+            continue;
+        };
+        let Some(minor) = parts.next().and_then(|p| p.parse::<u32>().ok()) else {
+            continue;
+        };
+        if major > 0 || minor > 0 {
+            return Some((major, minor));
+        }
+    }
+    None
+}
+
+/// Verifies that an eSpeak NG voice (such as `"en-us"` or `"en-gb"`) is installed.
+pub fn verify_voice(program: &Path, voice: &str) -> AppResult<()> {
+    run_espeak(
+        program,
+        &["-v", voice, "--ipa", "-q", "--stdin"],
+        Some("a"),
+        configured_timeout(),
+    )
+    .map_err(|e| {
+        AppError::Tts(format!(
+            "eSpeak NG voice {voice:?} is not available: {e}. Install the eSpeak NG data for {voice:?}."
+        ))
+    })?;
+    Ok(())
+}
+
+/// Runs `--version` to confirm a candidate really is eSpeak NG and to verify
+/// that it meets [`MIN_ESPEAK_VERSION`].
 ///
 /// The version is worth the extra process: it is what tells a reader whether
-/// they have an install too old to produce Kokoro's symbol inventory, which is a
-/// different instruction from installing eSpeak at all.
+/// they have an install too old to produce the phoneme symbol inventory, which
+/// is a different instruction from installing eSpeak at all.
 fn verify_espeak(path: PathBuf) -> AppResult<PathBuf> {
     let outcome = run_espeak(&path, &["--version"], None, ESPEAK_TIMEOUT);
     let output = match outcome {
@@ -276,6 +314,23 @@ fn verify_espeak(path: PathBuf) -> AppResult<PathBuf> {
              {ESPEAK_PATH_ENV} at espeak-ng.",
             path.display(),
             banner.lines().next().unwrap_or("").trim()
+        )));
+    }
+    let Some((major, minor)) = parse_espeak_version(&banner) else {
+        return Err(AppError::Tts(format!(
+            "{} did not report a parseable eSpeak NG version ({:?}). Install eSpeak NG {}.{} or newer.",
+            path.display(),
+            banner.lines().next().unwrap_or("").trim(),
+            MIN_ESPEAK_VERSION.0,
+            MIN_ESPEAK_VERSION.1,
+        )));
+    };
+    if (major, minor) < MIN_ESPEAK_VERSION {
+        return Err(AppError::Tts(format!(
+            "{} is eSpeak NG {major}.{minor}, which is too old. Install eSpeak NG {}.{} or newer.",
+            path.display(),
+            MIN_ESPEAK_VERSION.0,
+            MIN_ESPEAK_VERSION.1,
         )));
     }
     Ok(path)
@@ -397,13 +452,13 @@ impl Vocabulary {
     /// Reads `tokenizer.json` from the model directory.
     ///
     /// The `model.vocab` path rather than a top-level table, because that is
-    /// where it lives in every published Kokoro tokenizer.
+    /// where it lives in every published Kokoro/Paradee tokenizer.
     pub fn load(model_dir: &Path) -> AppResult<Self> {
         let path = model_dir.join(TOKENIZER_FILE);
         let file = std::fs::read(&path).map_err(|e| {
             AppError::Tts(format!(
                 "the phoneme vocabulary is missing: {} could not be read ({e}). \
-                 Re-install the Kokoro voice pack to restore it.",
+                 Re-install the voice pack to restore it.",
                 path.display()
             ))
         })?;
@@ -414,7 +469,7 @@ impl Vocabulary {
     pub fn from_slice(bytes: &[u8]) -> AppResult<Self> {
         let parsed: TokenizerFile = serde_json::from_slice(bytes).map_err(|e| {
             AppError::Tts(format!(
-                "{TOKENIZER_FILE} is not a Kokoro tokenizer: {e}. The phoneme \
+                "{TOKENIZER_FILE} is not a compatible phoneme tokenizer: {e}. The phoneme \
                  vocabulary could not be read, so text cannot be turned into \
                  phonemes."
             ))
@@ -506,7 +561,7 @@ impl Vocabulary {
                 None => {
                     return Err(AppError::Tts(format!(
                         "eSpeak produced the symbol {:?} (U+{:04X}) at position {index}, \
-                         which is not in the Kokoro phoneme vocabulary — it would be \
+                         which is not in the model phoneme vocabulary — it would be \
                          spoken as a missing sound. The text was: {}",
                         symbol,
                         u32::from(symbol),
@@ -923,7 +978,7 @@ impl Phonemizer for EspeakPhonemizer {
         // cannot detect on their own.
         if encoded.truncated {
             log::warn!(
-                "narration: a sentence of {} characters did not fit Kokoro's \
+                "narration: a sentence of {} characters did not fit the speech model's \
                  {}-token input; it was cut at a word boundary and {} phonemes \
                  were dropped, so this sentence will be read short",
                 text.chars().count(),

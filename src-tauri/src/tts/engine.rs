@@ -131,43 +131,67 @@ pub struct ChunkKey {
     pub page: i64,
     pub index: u32,
     pub voice: String,
+    pub engine: String,
+    pub speed_step: i32,
 }
 
 impl ChunkKey {
-    /// The voice used until voice packs (feature 266) exist to choose from.
+    /// The default English voice.
     pub const DEFAULT_VOICE: &'static str = "af_heart";
 
-    /// The sample rate Kokoro 82M emits.
+    /// The default engine identifier for legacy keys and migrations.
+    pub const DEFAULT_ENGINE: &'static str = "kokoro-82m";
+
+    /// The Paradee 8M engine identifier.
+    pub const PARADEE_ENGINE: &'static str = "paradee-8m";
+
+    /// The sample rate Kokoro 82M and Paradee 8M emit.
     pub const KOKORO_SAMPLE_RATE: u32 = 24_000;
 
-    /// A key for the default voice.
+    /// A key for the default voice, engine, and 1.00× speed.
     pub fn new(document_id: &str, page: i64, index: u32) -> Self {
         Self {
             document_id: document_id.to_string(),
             page,
             index,
             voice: Self::DEFAULT_VOICE.to_string(),
+            engine: Self::DEFAULT_ENGINE.to_string(),
+            speed_step: crate::tts::playback::DEFAULT_STEP,
+        }
+    }
+
+    /// A key scoped by voice, engine backend, and quantized speed step.
+    pub fn for_synthesis(
+        document_id: &str,
+        page: i64,
+        index: u32,
+        voice: &str,
+        engine: &str,
+        speed_step: i32,
+    ) -> Self {
+        Self {
+            document_id: document_id.to_string(),
+            page,
+            index,
+            voice: voice.to_string(),
+            engine: engine.to_string(),
+            speed_step,
         }
     }
 
     /// The stable string form, used as the table's primary key.
     ///
-    /// Document ids are UUIDs and voices are pack names, so neither contains a
-    /// colon and the four fields cannot be confused for one another.
+    /// Document ids, voices, and engine names cannot contain colons, so the
+    /// six fields cannot be confused for one another.
     pub fn id(&self) -> String {
         format!(
-            "{}:{}:{}:{}",
-            self.document_id, self.page, self.index, self.voice
+            "{}:{}:{}:{}:{}:{}",
+            self.document_id, self.page, self.index, self.voice, self.engine, self.speed_step
         )
     }
 
-    /// Rejects a voice that is not a plain pack name.
-    ///
-    /// The voice becomes a filename when the voice pack is loaded, so this is a
-    /// path-traversal boundary and not a tidiness check: `../../autorun` must
-    /// not survive to be joined onto a directory.
-    pub fn validated_voice(&self) -> AppResult<&str> {
-        let voice = self.voice.as_str();
+    /// Validates a plain voice pack name (path-traversal and delimiter boundary).
+    pub fn validate_voice_name(voice: &str) -> AppResult<&str> {
         if voice.is_empty() || voice.len() > 64 {
             return Err(AppError::InvalidArgument(format!(
                 "voice {voice:?} is not a voice pack name"
@@ -182,6 +206,34 @@ impl ChunkKey {
             )));
         }
         Ok(voice)
+    }
+
+    /// Rejects a voice that is not a plain pack name.
+    ///
+    /// The voice becomes a filename when the voice pack is loaded, so this is a
+    /// path-traversal boundary and not a tidiness check: `../../autorun` must
+    /// not survive to be joined onto a directory.
+    pub fn validated_voice(&self) -> AppResult<&str> {
+        Self::validate_voice_name(self.voice.as_str())
+    }
+
+    /// Rejects an engine identifier that is empty or contains key delimiters.
+    pub fn validated_engine(&self) -> AppResult<&str> {
+        let engine = self.engine.as_str();
+        if engine.is_empty() || engine.len() > 64 {
+            return Err(AppError::InvalidArgument(format!(
+                "engine {engine:?} is not a valid engine identifier"
+            )));
+        }
+        if !engine
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+        {
+            return Err(AppError::InvalidArgument(format!(
+                "engine {engine:?} may only contain lowercase letters, digits, hyphens and underscores"
+            )));
+        }
+        Ok(engine)
     }
 }
 
@@ -439,13 +491,21 @@ impl SynthesisBackend for KokoroBackend {
         } else if self.voices.is_empty() {
             reason = Some("no voice packs are installed".into());
         }
+        let voice = if self.voices.contains_key(ChunkKey::DEFAULT_VOICE) {
+            ChunkKey::DEFAULT_VOICE.to_string()
+        } else {
+            let mut names: Vec<&str> = self.voices.keys().map(String::as_str).collect();
+            names.sort_unstable();
+            names.first().copied().unwrap_or("").to_string()
+        };
         EngineInfo {
             available: reason.is_none(),
             backend: "kokoro-82m".into(),
             provider: self.provider.to_string(),
             sample_rate: self.sample_rate,
-            voice: ChunkKey::DEFAULT_VOICE.into(),
+            voice,
             reason,
+            audio_device_available: true,
         }
     }
 
@@ -584,6 +644,66 @@ fn paradee_default_sample_rate() -> u32 {
     24_000
 }
 
+fn validate_paradee_config(config: &ParadeeConfig) -> AppResult<()> {
+    if config.sample_rate == 0 {
+        return Err(AppError::Tts(format!(
+            "{PARADEE_CONFIG_FILE} declares a zero sample rate"
+        )));
+    }
+    if config.voices.is_empty() {
+        return Err(AppError::Tts(format!(
+            "{PARADEE_CONFIG_FILE} lists no voices. The graph selects voices by index, so an empty list cannot be mapped to any voice."
+        )));
+    }
+    let mut seen = std::collections::HashSet::with_capacity(config.voices.len());
+    for voice in &config.voices {
+        ChunkKey::validate_voice_name(voice).map_err(|_| {
+            AppError::Tts(format!(
+                "{PARADEE_CONFIG_FILE} contains invalid voice id {voice:?}"
+            ))
+        })?;
+        if !seen.insert(voice.as_str()) {
+            return Err(AppError::Tts(format!(
+                "{PARADEE_CONFIG_FILE} lists duplicate voice {voice:?}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Ensures a Paradee phoneme id sequence has a single leading and trailing
+/// [`PARADEE_PAD`] (`0`) without double-padding sequences already framed by
+/// [`crate::tts::phonemizer::EspeakPhonemizer`], and fits within [`PARADEE_MAX_TOKENS`].
+pub fn frame_paradee_ids(phonemes: &[i64]) -> AppResult<Vec<i64>> {
+    if phonemes.is_empty() || phonemes.iter().all(|&id| id == PARADEE_PAD) {
+        return Err(AppError::Tts("the text produced no phonemes".into()));
+    }
+    let needs_left = phonemes.first() != Some(&PARADEE_PAD);
+    let needs_right = phonemes.last() != Some(&PARADEE_PAD);
+    let ids = if !needs_left && !needs_right {
+        phonemes.to_vec()
+    } else {
+        let mut framed =
+            Vec::with_capacity(phonemes.len() + usize::from(needs_left) + usize::from(needs_right));
+        if needs_left {
+            framed.push(PARADEE_PAD);
+        }
+        framed.extend_from_slice(phonemes);
+        if needs_right {
+            framed.push(PARADEE_PAD);
+        }
+        framed
+    };
+    if ids.len() > PARADEE_MAX_TOKENS {
+        return Err(AppError::Tts(format!(
+            "the sentence is too long to synthesise: {} tokens including framing pads, \
+             and the graph accepts at most {PARADEE_MAX_TOKENS}.",
+            ids.len()
+        )));
+    }
+    Ok(ids)
+}
+
 /// [`missing_model_reason`] for the Paradee graph.
 pub fn missing_paradee_reason(model_path: &Path) -> Option<String> {
     if model_path.is_file() {
@@ -654,12 +774,26 @@ impl ParadeeBackend {
                     config_path.display()
                 ))
             })
-            .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| AppError::Tts(format!("{PARADEE_CONFIG_FILE} is not readable: {e}"))))?;
-        if config.voices.is_empty() {
-            return Err(AppError::Tts(format!(
-                "{PARADEE_CONFIG_FILE} lists no voices. The graph picks the voice by index, so an empty list names sixteen wrong numbers."
-            )));
-        }
+            .and_then(|bytes| {
+                serde_json::from_slice(&bytes)
+                    .map_err(|e| AppError::Tts(format!("{PARADEE_CONFIG_FILE} is not readable: {e}")))
+            })?;
+        validate_paradee_config(&config)?;
+
+        let vocabulary = crate::tts::phonemizer::Vocabulary::load(model_dir)?;
+        let program = crate::tts::phonemizer::discover_espeak()?;
+        crate::tts::phonemizer::verify_voice(&program, "en-us")?;
+        crate::tts::phonemizer::verify_voice(&program, "en-gb")?;
+
+        let us: Box<dyn Phonemizer> = Box::new(crate::tts::phonemizer::EspeakPhonemizer::new(
+            program.clone(),
+            "en-us",
+            vocabulary.clone(),
+        ));
+        let gb: Box<dyn Phonemizer> = Box::new(crate::tts::phonemizer::EspeakPhonemizer::new(
+            program, "en-gb", vocabulary,
+        ));
+
         let environment = environment()?;
 
         #[allow(unused_mut)]
@@ -681,37 +815,13 @@ impl ParadeeBackend {
             .commit_from_file(&model_path)
             .map_err(tts_error)?;
 
-        let program = crate::tts::phonemizer::discover_espeak().ok();
-        let us = program.as_ref().and_then(|exe| {
-            crate::tts::phonemizer::Vocabulary::load(model_dir)
-                .ok()
-                .map(|vocabulary| {
-                    Box::new(crate::tts::phonemizer::EspeakPhonemizer::new(
-                        exe.clone(),
-                        "en-us",
-                        vocabulary,
-                    )) as Box<dyn Phonemizer>
-                })
-        });
-        let gb = program.as_ref().and_then(|exe| {
-            crate::tts::phonemizer::Vocabulary::load(model_dir)
-                .ok()
-                .map(|vocabulary| {
-                    Box::new(crate::tts::phonemizer::EspeakPhonemizer::new(
-                        exe.clone(),
-                        "en-gb",
-                        vocabulary,
-                    )) as Box<dyn Phonemizer>
-                })
-        });
-
         Ok(Self {
             session: Mutex::new(session),
             voices: config.voices,
             provider: selected_provider(),
             sample_rate: config.sample_rate,
-            us,
-            gb,
+            us: Some(us),
+            gb: Some(gb),
         })
     }
 
@@ -741,13 +851,19 @@ impl SynthesisBackend for ParadeeBackend {
                 "no text frontend is installed, so text cannot be turned into phonemes".into(),
             );
         }
+        let voice = if self.voices.iter().any(|v| v == ChunkKey::DEFAULT_VOICE) {
+            ChunkKey::DEFAULT_VOICE.to_string()
+        } else {
+            self.voices.first().cloned().unwrap_or_default()
+        };
         EngineInfo {
             available: reason.is_none(),
-            backend: "paradee-8m".into(),
+            backend: ChunkKey::PARADEE_ENGINE.into(),
             provider: self.provider.to_string(),
             sample_rate: self.sample_rate,
-            voice: ChunkKey::DEFAULT_VOICE.into(),
+            voice,
             reason,
+            audio_device_available: true,
         }
     }
 
@@ -756,23 +872,7 @@ impl SynthesisBackend for ParadeeBackend {
             .map_err(|_| AppError::Tts("the voice index does not fit an int64".into()))?;
         let frontend = self.phonemizer_for(&request.voice)?;
         let phonemes = frontend.phonemes(&request.text)?;
-        if phonemes.is_empty() {
-            return Err(AppError::Tts("the text produced no phonemes".into()));
-        }
-        if phonemes.len() + 2 > PARADEE_MAX_TOKENS {
-            return Err(AppError::Tts(format!(
-                "the sentence is too long to synthesise: {} tokens plus the two framing pads, \
-                 and the graph accepts at most {PARADEE_MAX_TOKENS}.",
-                phonemes.len()
-            )));
-        }
-
-        // A 0 at each end, per the model card. The frontend deliberately does
-        // not pad; the model decides what a full sequence is.
-        let mut ids = Vec::with_capacity(phonemes.len() + 2);
-        ids.push(PARADEE_PAD);
-        ids.extend_from_slice(&phonemes);
-        ids.push(PARADEE_PAD);
+        let ids = frame_paradee_ids(&phonemes)?;
         let len = i64::try_from(ids.len())
             .map_err(|_| AppError::Tts("the sentence is too long to synthesise".into()))?;
 
@@ -880,6 +980,7 @@ impl SynthesisBackend for FakeBackend {
             sample_rate: ChunkKey::KOKORO_SAMPLE_RATE,
             voice: ChunkKey::DEFAULT_VOICE.into(),
             reason: None,
+            audio_device_available: true,
         }
     }
 
@@ -1028,6 +1129,8 @@ mod tests {
             page: 3,
             index: 7,
             voice: "af_heart".into(),
+            engine: ChunkKey::DEFAULT_ENGINE.into(),
+            speed_step: 20,
         };
         let b = ChunkKey {
             voice: "af_bella".into(),
@@ -1035,6 +1138,80 @@ mod tests {
         };
         assert_ne!(a, b, "one voice's audio must never serve for another's");
         assert_ne!(a.id(), b.id());
+    }
+
+    #[test]
+    fn the_cache_identity_separates_engines_and_speeds() {
+        let kokoro = ChunkKey::for_synthesis("d1", 1, 0, "af_heart", "kokoro-82m", 20);
+        let paradee = ChunkKey::for_synthesis("d1", 1, 0, "af_heart", "paradee-8m", 20);
+        let fast = ChunkKey::for_synthesis("d1", 1, 0, "af_heart", "paradee-8m", 30);
+        assert_ne!(kokoro.id(), paradee.id());
+        assert_ne!(paradee.id(), fast.id());
+        assert_eq!(kokoro.id(), "d1:1:0:af_heart:kokoro-82m:20");
+        assert_eq!(paradee.id(), "d1:1:0:af_heart:paradee-8m:20");
+        assert_eq!(fast.id(), "d1:1:0:af_heart:paradee-8m:30");
+    }
+
+    #[test]
+    fn paradee_framing_does_not_double_pad_already_framed_ids() {
+        let already_framed = vec![0, 43, 44, 45, 0];
+        assert_eq!(
+            frame_paradee_ids(&already_framed).unwrap(),
+            vec![0, 43, 44, 45, 0],
+            "must stay [0, ...ids..., 0] and never [0, 0, ...ids..., 0, 0]"
+        );
+
+        let unframed = vec![43, 44, 45];
+        assert_eq!(
+            frame_paradee_ids(&unframed).unwrap(),
+            vec![0, 43, 44, 45, 0]
+        );
+
+        let left_only = vec![0, 43, 44];
+        assert_eq!(frame_paradee_ids(&left_only).unwrap(), vec![0, 43, 44, 0]);
+
+        assert!(frame_paradee_ids(&[]).is_err());
+        assert!(frame_paradee_ids(&[0, 0]).is_err());
+
+        let mut at_max = vec![0];
+        at_max.extend(std::iter::repeat(43).take(PARADEE_MAX_TOKENS - 2));
+        at_max.push(0);
+        assert_eq!(
+            frame_paradee_ids(&at_max).unwrap().len(),
+            PARADEE_MAX_TOKENS
+        );
+
+        let mut over_max = vec![0];
+        over_max.extend(std::iter::repeat(43).take(PARADEE_MAX_TOKENS - 1));
+        over_max.push(0);
+        assert!(frame_paradee_ids(&over_max).is_err());
+    }
+
+    #[test]
+    fn paradee_config_validation_rejects_bad_configs() {
+        let valid = ParadeeConfig {
+            sample_rate: 24_000,
+            voices: vec!["af_heart".into(), "bf_isabella".into()],
+        };
+        assert!(validate_paradee_config(&valid).is_ok());
+
+        let zero_rate = ParadeeConfig {
+            sample_rate: 0,
+            voices: vec!["af_heart".into()],
+        };
+        assert!(validate_paradee_config(&zero_rate).is_err());
+
+        let empty = ParadeeConfig {
+            sample_rate: 24_000,
+            voices: vec![],
+        };
+        assert!(validate_paradee_config(&empty).is_err());
+
+        let dup = ParadeeConfig {
+            sample_rate: 24_000,
+            voices: vec!["af_heart".into(), "af_heart".into()],
+        };
+        assert!(validate_paradee_config(&dup).is_err());
     }
 
     #[test]
@@ -1047,6 +1224,8 @@ mod tests {
                 page: 1,
                 index: 0,
                 voice: bad.to_string(),
+                engine: ChunkKey::DEFAULT_ENGINE.into(),
+                speed_step: 20,
             };
             assert!(
                 key.validated_voice().is_err(),

@@ -264,8 +264,16 @@ const TENS: [&str; 10] = [
     "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
 ];
 
-/// The names of the thousands, millions, billions and trillions.
-const SCALES: [&str; 5] = ["", "thousand", "million", "billion", "trillion"];
+/// The names of the thousands through quintillions (covers all of `u64`).
+const SCALES: [&str; 7] = [
+    "",
+    "thousand",
+    "million",
+    "billion",
+    "trillion",
+    "quadrillion",
+    "quintillion",
+];
 
 /// The irregular ordinals below twenty.
 const ORDINAL_SMALL: [&str; 20] = [
@@ -306,7 +314,15 @@ const ORDINAL_TENS: [&str; 10] = [
 ];
 
 /// The ordinal forms of the scale words.
-const ORDINAL_SCALES: [&str; 5] = ["", "thousandth", "millionth", "billionth", "trillionth"];
+const ORDINAL_SCALES: [&str; 7] = [
+    "",
+    "thousandth",
+    "millionth",
+    "billionth",
+    "trillionth",
+    "quadrillionth",
+    "quintillionth",
+];
 
 /// The number in words.
 ///
@@ -321,8 +337,18 @@ pub fn expand_number(value: i64) -> String {
         return "zero".to_string();
     }
     let negative = value < 0;
-    let magnitude = value.unsigned_abs();
+    let joined = expand_number_unsigned(value.unsigned_abs());
+    if negative {
+        format!("minus {joined}")
+    } else {
+        joined
+    }
+}
 
+fn expand_number_unsigned(magnitude: u64) -> String {
+    if magnitude == 0 {
+        return "zero".to_string();
+    }
     let mut groups: Vec<u64> = Vec::new();
     let mut rest = magnitude;
     while rest > 0 {
@@ -353,12 +379,7 @@ pub fn expand_number(value: i64) -> String {
         }
     }
 
-    let joined = parts.join(" ");
-    if negative {
-        format!("minus {joined}")
-    } else {
-        joined
-    }
+    parts.join(" ")
 }
 
 /// The words for a group of one to nine hundred and ninety-nine.
@@ -395,8 +416,12 @@ fn under_hundred(value: u64) -> String {
 /// first", 1000 becomes "one thousandth".
 pub fn expand_ordinal(value: i64) -> String {
     if value < 0 {
-        return format!("minus {}", expand_ordinal(-value));
+        return format!("minus {}", expand_ordinal_unsigned(value.unsigned_abs()));
     }
+    expand_ordinal_unsigned(value as u64)
+}
+
+fn expand_ordinal_unsigned(value: u64) -> String {
     if value < 20 {
         return ORDINAL_SMALL[value as usize].to_string();
     }
@@ -411,7 +436,7 @@ pub fn expand_ordinal(value: i64) -> String {
 
     // Above a hundred the ordinal is the cardinal with its last word turned
     // into an ordinal: "one hundred and one" becomes "one hundred and first".
-    let cardinal = expand_number(value);
+    let cardinal = expand_number_unsigned(value);
     let mut words: Vec<String> = cardinal.split(' ').map(str::to_string).collect();
     if let Some(last) = words.last_mut() {
         *last = ordinalise_word(last);
@@ -461,19 +486,16 @@ pub fn expand_numbers(text: &str) -> String {
 
 /// Expands one numeral, with its ordinal suffix if it has one.
 fn expand_numeric(raw: &str, suffix: &str) -> String {
-    if raw.contains(',') {
-        let digits: String = raw.chars().filter(|c| c.is_ascii_digit()).collect();
-        return match digits.parse::<i64>() {
-            Ok(value) if !suffix.is_empty() => expand_ordinal(value),
+    if let Some((whole_raw, fraction)) = raw.split_once('.') {
+        // An ordinal suffix on a decimal (e.g. "3.14th") is not a valid ordinal;
+        // preserve the token intact rather than silently dropping the suffix.
+        if !suffix.is_empty() {
+            return format!("{raw}{suffix}");
+        }
+        let whole_digits: String = whole_raw.chars().filter(|c| *c != ',').collect();
+        let mut out = match whole_digits.parse::<i64>() {
             Ok(value) => expand_number(value),
-            Err(_) => raw.to_string(),
-        };
-    }
-
-    if let Some((whole, fraction)) = raw.split_once('.') {
-        let mut out = match whole.parse::<i64>() {
-            Ok(value) => expand_number(value),
-            Err(_) => whole.to_string(),
+            Err(_) => whole_raw.to_string(),
         };
         out.push_str(" point ");
         let mut digits = fraction.chars().peekable();
@@ -489,10 +511,16 @@ fn expand_numeric(raw: &str, suffix: &str) -> String {
         return out;
     }
 
-    match raw.parse::<i64>() {
+    let digits: String = if raw.contains(',') {
+        raw.chars().filter(|c| *c != ',').collect()
+    } else {
+        raw.to_string()
+    };
+
+    match digits.parse::<i64>() {
         Ok(value) if !suffix.is_empty() => expand_ordinal(value),
         Ok(value) => expand_number(value),
-        Err(_) => raw.to_string(),
+        Err(_) => format!("{raw}{suffix}"),
     }
 }
 
@@ -529,9 +557,9 @@ const ABBREVIATIONS: [(&str, &str); 21] = [
 
 /// Expands the built-in abbreviations in `text`.
 ///
-/// The replacement is inserted with a space in front of it when the
-/// abbreviation already ended a word, so "Dr.Smith" becomes "doctor Smith"
-/// rather than "doctorSmith".
+/// Inserts a space after the expansion when a following word was glued directly
+/// after the period, so "Dr.Smith" becomes "doctor Smith" rather than
+/// "doctorSmith".
 pub fn expand_abbreviations(text: &str) -> String {
     let mut out = text.to_string();
     for (abbreviation, spoken) in ABBREVIATIONS {
@@ -554,15 +582,17 @@ fn replace_abbreviation(text: &str, abbreviation: &str, spoken: &str) -> String 
         let before = text[..found.start()].chars().next_back();
         let after = text[found.end()..].chars().next();
         let left_is_boundary = !before.is_some_and(is_word_char);
-        let right_is_boundary = !after.is_some_and(is_word_char);
+        let glued_next_word = abbreviation.ends_with('.')
+            && after.is_some_and(|c| c.is_uppercase() || c.is_ascii_digit());
+        let right_is_boundary = !after.is_some_and(is_word_char) || glued_next_word;
         if !left_is_boundary || !right_is_boundary {
             continue;
         }
         out.push_str(&text[copied..found.start()]);
-        if before.is_some_and(is_word_char) {
+        out.push_str(spoken);
+        if glued_next_word {
             out.push(' ');
         }
-        out.push_str(spoken);
         copied = found.end();
     }
     out.push_str(&text[copied..]);
@@ -797,6 +827,30 @@ mod tests {
     #[test]
     fn an_abbreviation_inside_a_word_is_left_alone() {
         assert_eq!(expand_abbreviations("Drewson"), "Drewson");
+    }
+
+    #[test]
+    fn a_glued_abbreviation_inserts_a_space_before_the_next_word() {
+        assert_eq!(expand_abbreviations("Dr.Smith"), "doctor Smith");
+        assert_eq!(expand_abbreviations("Mr.Jones"), "mister Jones");
+        assert_eq!(expand_abbreviations("Fig.3"), "figure 3");
+    }
+
+    #[test]
+    fn large_scales_and_ordinal_i64_min_do_not_drop_scales_or_overflow() {
+        assert_eq!(expand_number(1_000_000_000_000_000), "one quadrillion");
+        assert_eq!(expand_number(1_000_000_000_000_000_000), "one quintillion");
+        let min_ord = expand_ordinal(i64::MIN);
+        assert!(min_ord.starts_with("minus nine quintillion"), "{min_ord}");
+    }
+
+    #[test]
+    fn grouped_decimals_and_decimal_ordinal_suffixes_are_preserved() {
+        assert_eq!(
+            expand_numbers("1,234.56"),
+            "one thousand two hundred and thirty-four point five six"
+        );
+        assert_eq!(expand_numbers("3.14th"), "3.14th");
     }
 
     // ── Validation ──────────────────────────────────────────────────────

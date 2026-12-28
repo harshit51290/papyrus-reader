@@ -26,9 +26,20 @@ use crate::errors::AppResult;
 use crate::tts::cache::ChunkCache;
 use crate::tts::engine::{ChunkKey, SynthesisBackend, SynthesisRequest};
 use crate::tts::playback::{DEFAULT_STEP, MAX_STEP, MIN_STEP};
+use crate::tts::pronunciation::{self, PronunciationRule};
 use crate::tts::queue::{
     plan_fill, Cursor, RingBuffer, SynthesizedChunk, UtteranceStream, NOMINAL_CHUNK_MS,
 };
+
+/// One planned utterance ready to be fetched from cache or synthesised without
+/// holding the session mutex.
+#[derive(Debug, Clone)]
+pub struct PlannedChunk {
+    pub key: ChunkKey,
+    pub utterance: Utterance,
+    pub spoken: String,
+    pub voice: String,
+}
 
 /// One document's narration, loaded and positioned.
 #[derive(Debug)]
@@ -41,6 +52,10 @@ pub struct NarrationSession {
     state: NarrationState,
     speed_step: i32,
     elapsed_ms: u64,
+    voice: String,
+    pronunciation_rules: Vec<PronunciationRule>,
+    /// Incremented whenever queued chunks are invalidated (seek/skip/stop/voice).
+    generation: u64,
     /// The last page a range read may step onto (features 273–276).
     end_page: Option<i64>,
     /// The chunks that have finished sounding, oldest first (feature 255).
@@ -84,6 +99,11 @@ pub enum SeekOutcome {
 impl NarrationSession {
     /// A fresh, idle session for `document_id`.
     pub fn new(document_id: &str, engine: EngineInfo) -> Self {
+        let voice = if engine.voice.is_empty() {
+            ChunkKey::DEFAULT_VOICE.to_string()
+        } else {
+            engine.voice.clone()
+        };
         Self {
             document_id: document_id.to_string(),
             engine,
@@ -93,9 +113,45 @@ impl NarrationSession {
             state: NarrationState::Idle,
             speed_step: DEFAULT_STEP,
             elapsed_ms: 0,
+            voice,
+            pronunciation_rules: Vec::new(),
+            generation: 0,
             end_page: None,
             history: VecDeque::new(),
         }
+    }
+
+    /// Monotonic counter incremented whenever the queue is cleared.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Updates the engine metadata shown in status snapshots.
+    pub fn set_engine(&mut self, engine: EngineInfo) {
+        self.engine = engine;
+    }
+
+    /// The selected voice id.
+    pub fn voice(&self) -> &str {
+        &self.voice
+    }
+
+    /// Selects a voice for subsequent synthesis, flushing any queued chunks when
+    /// the voice changes.
+    pub fn set_voice(&mut self, voice: impl Into<String>) {
+        let next = voice.into();
+        if self.voice != next {
+            self.voice = next.clone();
+            self.engine.voice = next;
+            self.ring.clear();
+            self.elapsed_ms = 0;
+            self.generation = self.generation.wrapping_add(1);
+        }
+    }
+
+    /// Sets the pronunciation rules applied before cache lookup and synthesis.
+    pub fn set_pronunciation_rules(&mut self, rules: Vec<PronunciationRule>) {
+        self.pronunciation_rules = rules;
     }
 
     /// The document being narrated.
@@ -196,6 +252,7 @@ impl NarrationSession {
         self.cursor = cursor;
         self.elapsed_ms = 0;
         self.ring.clear();
+        self.generation = self.generation.wrapping_add(1);
         if self.state == NarrationState::Exhausted {
             self.state = NarrationState::Paused;
         }
@@ -222,6 +279,7 @@ impl NarrationSession {
         self.cursor = target;
         self.elapsed_ms = 0;
         self.ring.clear();
+        self.generation = self.generation.wrapping_add(1);
         self.state = NarrationState::Paused;
         true
     }
@@ -340,6 +398,7 @@ impl NarrationSession {
         self.cursor = cursor;
         self.elapsed_ms = 0;
         self.ring.clear();
+        self.generation = self.generation.wrapping_add(1);
         self.state = NarrationState::Paused;
     }
 
@@ -384,6 +443,7 @@ impl NarrationSession {
         self.state = NarrationState::Idle;
         self.elapsed_ms = 0;
         self.ring.clear();
+        self.generation = self.generation.wrapping_add(1);
     }
 
     /// Retires the finished chunk and moves the cursor on.
@@ -431,16 +491,13 @@ impl NarrationSession {
     /// what makes the playhead testable at all: a test can ask what happens after
     /// four seconds without waiting four seconds.
     pub fn advance_past(&mut self, elapsed_ms: u64) -> usize {
+        let mut remaining = elapsed_ms;
         let mut retired = 0usize;
-        loop {
-            let finished = self
-                .ring
-                .front()
-                .map(|chunk| elapsed_ms >= chunk.duration_ms())
-                .unwrap_or(false);
-            if !finished {
+        while let Some(duration) = self.ring.front().map(SynthesizedChunk::duration_ms) {
+            if remaining < duration {
                 break;
             }
+            remaining -= duration;
             self.advance();
             retired += 1;
         }
@@ -449,51 +506,78 @@ impl NarrationSession {
             .front()
             .map(SynthesizedChunk::duration_ms)
             .unwrap_or(0);
-        self.elapsed_ms = elapsed_ms.min(current);
+        self.elapsed_ms = remaining.min(current);
         retired
     }
 
-    /// Synthesises whatever the cursor implies is missing, and queues it.
-    ///
-    /// The cache is consulted first through
-    /// [`ChunkCache::get_or_synthesise`](crate::tts::cache::ChunkCache::get_or_synthesise),
-    /// so re-reading a passage costs a read rather than a synthesis. The returned
-    /// chunks are in reading order and are what the caller should hand to the
-    /// player.
-    pub fn fill(
-        &mut self,
-        cache: &ChunkCache<'_>,
-        backend: &dyn SynthesisBackend,
-    ) -> AppResult<Vec<SynthesizedChunk>> {
+    /// Computes the next batch of utterances to fetch or synthesise without
+    /// running the cache or ONNX backend under the session lock.
+    pub fn plan_next_chunks(&self, engine_name: &str) -> AppResult<Vec<PlannedChunk>> {
         let from = self.anchor_cursor();
-        // A range read never queues past its bound (features 273–276): the
-        // plan walks the whole window, and the bound is what keeps the audio
-        // honest about where the reading stops.
         let wanted = plan_fill(&self.stream, &self.ring, from)
             .into_iter()
             .filter(|cursor| !self.beyond_end(*cursor))
             .collect::<Vec<_>>();
 
-        let mut produced = Vec::with_capacity(wanted.len());
+        let mut planned = Vec::with_capacity(wanted.len());
         for cursor in wanted {
             let Some(utterance) = self.stream.get(cursor) else {
                 continue;
             };
-            let key = ChunkKey::new(&self.document_id, cursor.0, cursor.1);
-            let text = utterance.text.clone();
-            let voice = key.voice.clone();
-            let speed = self.speed_step as f32 / 20.0;
+            let spoken =
+                pronunciation::apply_pronunciation(&utterance.text, &self.pronunciation_rules)?;
+            if spoken.trim().is_empty() {
+                continue;
+            }
+            let key = ChunkKey::for_synthesis(
+                &self.document_id,
+                cursor.0,
+                cursor.1,
+                &self.voice,
+                engine_name,
+                DEFAULT_STEP,
+            );
+            planned.push(PlannedChunk {
+                key,
+                utterance: utterance.clone(),
+                spoken,
+                voice: self.voice.clone(),
+            });
+        }
+        Ok(planned)
+    }
 
-            let hit = cache.get(&key, &text)?;
+    /// Appends a synthesised or cached chunk to the ring buffer.
+    pub fn push_chunk(&mut self, chunk: SynthesizedChunk) {
+        self.ring.push(chunk);
+    }
+
+    /// Synthesises whatever the cursor implies is missing, and queues it.
+    ///
+    /// Synthesises at natural pace (`1.0×`, step `20`) because `rodio` applies
+    /// playback speed at the sink, giving instant speed changes and cache reuse
+    /// across speeds. Pronunciation rules are applied before cache lookup and
+    /// synthesis so live narration matches audiobook export.
+    pub fn fill(
+        &mut self,
+        cache: &ChunkCache<'_>,
+        backend: &dyn SynthesisBackend,
+    ) -> AppResult<Vec<SynthesizedChunk>> {
+        let engine_name = backend.info().backend;
+        let planned = self.plan_next_chunks(&engine_name)?;
+
+        let mut produced = Vec::with_capacity(planned.len());
+        for item in planned {
+            let hit = cache.get(&item.key, &item.spoken)?;
             let (audio, from_cache) = match hit {
                 Some(audio) => (audio, true),
                 None => {
                     let audio = backend.synthesize(&SynthesisRequest {
-                        text: text.clone(),
-                        voice,
-                        speed,
+                        text: item.spoken.clone(),
+                        voice: item.voice.clone(),
+                        speed: 1.0,
                     })?;
-                    cache.put(&key, &text, &audio)?;
+                    cache.put(&item.key, &item.spoken, &audio)?;
                     (audio, false)
                 }
             };
@@ -501,7 +585,7 @@ impl NarrationSession {
                 continue;
             }
 
-            let chunk = SynthesizedChunk::new(key, utterance.clone(), audio, from_cache);
+            let chunk = SynthesizedChunk::new(item.key, item.utterance, audio, from_cache);
             self.ring.push(chunk.clone());
             produced.push(chunk);
         }
@@ -600,6 +684,7 @@ mod tests {
             sample_rate: 24_000,
             voice: "af_heart".into(),
             reason: None,
+            audio_device_available: true,
         }
     }
 
@@ -1236,5 +1321,58 @@ mod tests {
         let protected = session.protected_ids();
         assert!(!protected.is_empty());
         assert!(protected.iter().all(|id| id.starts_with("d1:1:")));
+    }
+
+    #[test]
+    fn advance_past_subtracts_each_retired_chunk_duration() {
+        let db = db_with_document();
+        let cache = ChunkCache::new(&db);
+        let backend = Arc::new(FakeBackend {
+            ms_per_word: 1_000,
+            padding_ms: 0,
+            ..FakeBackend::new()
+        });
+        let mut session = loaded("One. Two. Three.");
+        session.fill(&cache, backend.as_ref()).unwrap();
+        session.play();
+
+        let retired = session.advance_past(1_200);
+        assert_eq!(retired, 1, "1.2s must only retire the first 1.0s chunk");
+        assert_eq!(session.cursor(), (1, 1));
+        assert_eq!(session.elapsed_ms(), 200);
+
+        let retired_again = session.advance_past(1_500);
+        assert_eq!(retired_again, 1);
+        assert_eq!(session.cursor(), (1, 2));
+        assert_eq!(session.elapsed_ms(), 500);
+    }
+
+    #[test]
+    fn fill_synthesizes_at_unit_speed_uses_selected_voice_and_applies_pronunciation() {
+        let db = db_with_document();
+        let cache = ChunkCache::new(&db);
+        let backend = Arc::new(FakeBackend::new());
+        let mut session = loaded("Papyrus works.");
+        session.set_speed_step(40); // 2.0x playback speed
+        session.set_voice("bf_isabella");
+        session.set_pronunciation_rules(vec![PronunciationRule {
+            id: "r1".into(),
+            pattern: "papyrus".into(),
+            replacement: "pay-puh-rus".into(),
+            kind: crate::tts::pronunciation::RuleKind::Exact,
+            enabled: true,
+        }]);
+
+        let produced = session.fill(&cache, backend.as_ref()).unwrap();
+        assert_eq!(produced.len(), 1);
+        assert_eq!(produced[0].key.voice, "bf_isabella");
+        assert_eq!(produced[0].key.engine, "fake");
+        assert_eq!(produced[0].key.speed_step, DEFAULT_STEP);
+
+        let calls = backend.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].speed, 1.0, "rodio owns playback speed");
+        assert_eq!(calls[0].voice, "bf_isabella");
+        assert_eq!(calls[0].text, "pay-puh-rus works.");
     }
 }

@@ -21,10 +21,37 @@ pub struct ImportResult {
     pub is_new: bool,
 }
 
+fn validate_document_path(path: &str) -> Result<PathBuf, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("a document path is required".into());
+    }
+    if trimmed.contains('\0') {
+        return Err("a document path cannot contain a null byte".into());
+    }
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 2
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && !matches!(bytes.get(2), Some(b'\\') | Some(b'/'))
+    {
+        return Err("a drive-relative document path is not allowed".into());
+    }
+    let pb = PathBuf::from(trimmed);
+    if pb
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err("a document path cannot contain '..'".into());
+    }
+    Ok(pb)
+}
+
 /// Imports a PDF into the library, or refreshes it if already known.
 #[tauri::command]
 pub fn import_document(state: State<'_, AppState>, path: String) -> Result<ImportResult, String> {
-    let outcome = import::import_pdf(&state.db, &PathBuf::from(path)).map_err(message)?;
+    let pb = validate_document_path(&path)?;
+    let outcome = import::import_pdf(&state.db, &pb).map_err(message)?;
     let doc = outcome.document();
 
     Ok(ImportResult {
@@ -38,7 +65,8 @@ pub fn import_document(state: State<'_, AppState>, path: String) -> Result<Impor
 /// Reads metadata and geometry for a PDF without adding it to the library.
 #[tauri::command]
 pub fn inspect_pdf(path: String) -> Result<pdf::PdfInfo, String> {
-    pdf::inspect(&PathBuf::from(path)).map_err(message)
+    let pb = validate_document_path(&path)?;
+    pdf::inspect(&pb).map_err(message)
 }
 
 /// Reads the document outline (table of contents).
@@ -47,5 +75,6 @@ pub fn inspect_pdf(path: String) -> Result<pdf::PdfInfo, String> {
 /// treats as "hide the panel", not as an error.
 #[tauri::command]
 pub fn read_pdf_outline(path: String) -> Result<Vec<pdf::OutlineEntry>, String> {
-    pdf::outline(&PathBuf::from(path)).map_err(message)
+    let pb = validate_document_path(&path)?;
+    pdf::outline(&pb).map_err(message)
 }

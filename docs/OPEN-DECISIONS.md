@@ -89,46 +89,48 @@ verification ladder was re-run after all edits.
 
 ## Blocked: an engine this repository does not have
 
-### The TTS path (updated 19 November)
+### The TTS path (updated 28 December)
 
-The read-aloud backend now loads **Paradee 8M v1.2** when its pack is installed:
+The read-aloud backend loads **Paradee 8M v1.2** when its pack is installed:
 `voices/paradee/paradee_int8.onnx` (8,462,119 bytes, int8, one graph) with
-`config.json` and `tokenizer.json` from
-`huggingface.co/sahilmahendrakar/Paradee-8M-v1.2`. The pack was downloaded to
-`%APPDATA%/com.papyrus.reader/voices/paradee/` on 19 November. Both voice
-orders and the full synthesis chain were verified with the ignored real-
-weights test `tests/paradee_synthesis.rs`: all four voices (`af_heart`,
-`bf_isabella`, `am_puck`, `bm_fable`) produce non-silent speech through the
-app's own eSpeak NG frontend, and a voice that is not in the pack is refused
-by name.
+`config.json` and `tokenizer.json` pinned to revision
+`ed2934d4df8a4fd891e29584c5e1104649409765` of
+`huggingface.co/sahilmahendrakar/Paradee-8M-v1.2` (`src-tauri/assets/paradee-manifest.json`).
+Run `npm run paradee:install` (or click **Install Paradee 1.2 (8.5 MB)** in the audio dock /
+narration overlay in the desktop app) to download and SHA-256 verify all three files into
+`<resolve_data_dir()>/voices/paradee/`.
 
-What that means honestly:
+Verified on Linux Ubuntu 24.04 (`espeak-ng 1.51` with `en-us` and `en-gb`) via
+`cargo test --manifest-path src-tauri/Cargo.toml --test paradee_synthesis -- --ignored --nocapture`
+(all 3 tests passed in 2.61 s):
 
-- **Kokoro 82M is no longer the default speech engine** — it is a silent
-  fallback, used only when the Paradee pack is absent. The installed pack and
-  the Kokoro pack remain the same audio geometry (24 kHz mono, phoneme ids
-  with zero framing), so the ring buffer, cache and highlight path consume
-  them identically.
-- **The two British voices get `en-gb` eSpeak**, not `en-us`, because British
-  Paradee repro is trained on misaki-British phonemes and an `en-us` gradient
-  would read British phonemes as American. That is still eSpeak, not misaki;
-  the vowels in "bath", "dance" and "fast" are approximate, not exact.
-- **The phonemizer refuses unknown symbols.** Kokoro's vocabulary is byte-
-  identical between the two packs (115 symbols, `$` framing at id 0), so the
-  shared frontend serves either.
-- **CPU only.** The packs share the `ort` environment; nothing is vendored
-  in-tree, and no Cargo dependency was added — the Paradee work is a file the
-  reader installs and one Rust module.
-- **Cache key unchanged.** Paradee and Kokoro both report voice `af_heart`,
-  so the chunk cache will happily serve Kokoro-synthesised audio for a
-  Paradee request, and vice versa, for identical text. They are clones at
-  the same seeds as far as the audio pipeline is concerned; a reader
-  toggling engines sees the same waveform position, not a switch between
-  distinguishable engines.
-- **Feature 387 (Kokoro-based pronunciation fallback) is still not built.**
-  Paradee exists, and a dictionary could send one-word utterances to the
-  engine, but the pronunciation UI was never wired to any backend. Recorded
-  here so the next slice does not have to rediscover the path.
+- `af_heart` (en-us): 87,600 samples, 24,000 Hz, 3.65 s, peak 15,259, RMS 0.05051
+- `bf_isabella` (en-gb): 85,800 samples, 24,000 Hz, 3.58 s, peak 15,578, RMS 0.08168
+- `am_puck` (en-us): 91,800 samples, 24,000 Hz, 3.83 s, peak 23,923, RMS 0.08319
+- `bm_fable` (en-gb): 85,800 samples, 24,000 Hz, 3.58 s, peak 14,719, RMS 0.04283
+
+Fixed and honestly tracked:
+
+- **Single BOS/EOS zero framing:** removed double zero-padding in `ParadeeBackend::synthesize`.
+- **Cache isolation by engine and speed:** `ChunkKey::id()` and `idx_audio_chunks_identity`
+  now include both engine id and speed step (`<doc>:<page>:<utt>:<voice>:<engine>:<speed_step>`),
+  preventing cross-engine and cross-speed collisions.
+- **No speed double-application:** live narration synthesizes at `1.0×` and lets `rodio` control
+  playback rate consistently; `advance_past` subtracts each retired chunk's duration.
+- **Live pronunciation rules & voice selection:** `NarrationSession::fill()` now applies
+  pronunciation rules and reads the selected global or per-document voice. The frontend
+  (`AudioDock` and `NarrationOverlay`) exposes all four voices with US/UK labels and a
+  one-click Paradee installer button (`tts_list_voices`, `tts_set_voice`, `tts_install_paradee`,
+  `tts_speak_word`).
+- **British voices use `en-gb` eSpeak NG**, not `en-us`, while noting eSpeak NG approximates
+  misaki-British vowels in words like "bath", "dance", and "fast".
+- **CPU only** on this machine; headless CI/VMs without an audio output device can synthesize
+  and test waveforms, but live speaker output is not verified in a soundless container.
+- **Kokoro 82M** remains supported as an optional fallback (`npm run kokoro:install`), not
+  installed in this environment.
+- **Feature 387 (single-word pronunciation backend):** `tts_speak_word` is now implemented in
+  Rust and wrapped as `speakNarrationWord` in `src/lib/narration.ts`; wiring a dedicated button
+  inside dictionary cards remains optional future polish.
 
 ### The new reality of the narration slice
 

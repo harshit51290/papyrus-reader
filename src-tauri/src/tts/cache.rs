@@ -130,6 +130,7 @@ impl<'a> ChunkCache<'a> {
     /// cannot detect by listening.
     pub fn get(&self, key: &ChunkKey, text: &str) -> AppResult<Option<AudioBuffer>> {
         key.validated_voice()?;
+        key.validated_engine()?;
         let conn = self.lock()?;
 
         let row: Option<(String, i64, i64, Vec<u8>)> = conn
@@ -175,6 +176,7 @@ impl<'a> ChunkCache<'a> {
     /// Stores audio for `key`, replacing any row already there, then evicts.
     pub fn put(&self, key: &ChunkKey, text: &str, audio: &AudioBuffer) -> AppResult<()> {
         key.validated_voice()?;
+        key.validated_engine()?;
         if audio.samples.is_empty() {
             // A row with no samples is a failed synthesis that got cached. It
             // would occupy the identity slot and then be served as silence.
@@ -195,10 +197,13 @@ impl<'a> ChunkCache<'a> {
         let conn = self.lock()?;
         conn.execute(
             "INSERT INTO audio_chunks \
-                 (id, document_id, page_number, utterance_index, voice, text_hash, sample_rate, \
-                  channels, sample_count, duration_ms, byte_size, audio, last_used_at, use_count) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, datetime('now'), 0) \
+                 (id, document_id, page_number, utterance_index, voice, engine, speed_step, \
+                  text_hash, sample_rate, channels, sample_count, duration_ms, byte_size, audio, \
+                  last_used_at, use_count) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, datetime('now'), 0) \
              ON CONFLICT(id) DO UPDATE SET \
+                 engine = excluded.engine, \
+                 speed_step = excluded.speed_step, \
                  text_hash = excluded.text_hash, \
                  sample_rate = excluded.sample_rate, \
                  channels = excluded.channels, \
@@ -213,6 +218,8 @@ impl<'a> ChunkCache<'a> {
                 key.page,
                 key.index,
                 key.voice,
+                key.engine,
+                key.speed_step,
                 text_hash(text),
                 audio.sample_rate,
                 audio.channels,
@@ -631,5 +638,26 @@ mod tests {
 
         index.forget("d1");
         assert!(index.utterances("d1").is_empty());
+    }
+
+    #[test]
+    fn cache_keeps_engines_and_speeds_separate() {
+        let db = db_with_document();
+        let cache = ChunkCache::new(&db);
+        let kokoro = ChunkKey::for_synthesis("d1", 1, 0, "af_heart", "kokoro-82m", 20);
+        let paradee = ChunkKey::for_synthesis("d1", 1, 0, "af_heart", "paradee-8m", 20);
+        let faster = ChunkKey::for_synthesis("d1", 1, 0, "af_heart", "paradee-8m", 30);
+
+        cache.put(&kokoro, "Hello.", &tone(100)).unwrap();
+        cache.put(&paradee, "Hello.", &tone(200)).unwrap();
+        cache.put(&faster, "Hello.", &tone(300)).unwrap();
+
+        assert_eq!(cache.get(&kokoro, "Hello.").unwrap().unwrap().frames(), 100);
+        assert_eq!(
+            cache.get(&paradee, "Hello.").unwrap().unwrap().frames(),
+            200
+        );
+        assert_eq!(cache.get(&faster, "Hello.").unwrap().unwrap().frames(), 300);
+        assert_eq!(cache.cached_ids().unwrap().len(), 3);
     }
 }

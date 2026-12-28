@@ -90,6 +90,9 @@ const CHUNK: usize = 64 * 1024;
 /// tree and needs no build script and no `Cargo.toml` entry.
 pub const MANIFEST_JSON: &str = include_str!("../../assets/kokoro-manifest.json");
 
+/// The Paradee 8M v1.2 manifest, embedded at compile time.
+pub const PARADEE_MANIFEST_JSON: &str = include_str!("../../assets/paradee-manifest.json");
+
 /// Which upstream artifact a request is for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -100,6 +103,8 @@ pub enum ArtifactRef {
     Model { variant: String },
     /// One voice embedding.
     Voice { id: String },
+    /// A Paradee 8M artifact installed under `voices/paradee/<target>`.
+    Paradee { target: String, label: String },
 }
 
 impl ArtifactRef {
@@ -111,6 +116,7 @@ impl ArtifactRef {
             // ever opens one. Choosing a second quantisation replaces the first.
             ArtifactRef::Model { .. } => model_file.to_string(),
             ArtifactRef::Voice { id } => format!("{id}.{VOICE_PACK_EXTENSION}"),
+            ArtifactRef::Paradee { target, .. } => target.clone(),
         }
     }
 
@@ -120,17 +126,23 @@ impl ArtifactRef {
             ArtifactRef::Support { path } => path.clone(),
             ArtifactRef::Model { variant } => format!("model ({variant})"),
             ArtifactRef::Voice { id } => format!("voice {id}"),
+            ArtifactRef::Paradee { label, .. } => label.clone(),
         }
     }
 
     /// The key this artifact's installed bytes live at, relative to the data
-    /// directory: `<MODEL_SUBDIR>/<file name>`.
+    /// directory.
     pub fn key(&self, model_file: &str) -> String {
-        format!(
-            "{}/{}",
-            crate::tts::MODEL_SUBDIR,
-            self.file_name(model_file)
-        )
+        match self {
+            ArtifactRef::Paradee { target, .. } => {
+                format!("{}/{target}", crate::tts::engine::PARADEE_MODEL_SUBDIR)
+            }
+            other => format!(
+                "{}/{}",
+                crate::tts::MODEL_SUBDIR,
+                other.file_name(model_file)
+            ),
+        }
     }
 }
 
@@ -315,6 +327,11 @@ impl KokoroManifest {
                     .ok_or_else(|| AppError::NotFound(format!("voice {id}")))?;
                 (&found.path, found.size, &found.sha256)
             }
+            ArtifactRef::Paradee { target, .. } => {
+                return Err(AppError::InvalidArgument(format!(
+                    "Paradee artifact {target} cannot be resolved from the Kokoro manifest"
+                )));
+            }
         };
 
         let url = format!(
@@ -420,20 +437,149 @@ impl KokoroManifest {
     }
 }
 
+/// A Paradee 8M v1.2 manifest parsed from `assets/paradee-manifest.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ParadeeModelCard {
+    pub id: String,
+    pub name: String,
+    pub base: String,
+    pub repo: String,
+    pub revision: String,
+    pub license: String,
+    pub sample_rate: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ParadeeSupportFile {
+    pub path: String,
+    pub target: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ParadeeVariant {
+    pub id: String,
+    pub label: String,
+    pub path: String,
+    pub target: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ParadeeVoiceEntry {
+    pub id: String,
+    pub name: String,
+    pub accent: String,
+    pub gender: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ParadeeManifest {
+    pub model: ParadeeModelCard,
+    pub support: Vec<ParadeeSupportFile>,
+    pub variants: Vec<ParadeeVariant>,
+    pub voices: Vec<ParadeeVoiceEntry>,
+}
+
+impl ParadeeManifest {
+    pub fn parse(json: &str) -> AppResult<Self> {
+        let manifest: ParadeeManifest = serde_json::from_str(json)?;
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
+    pub fn embedded() -> &'static ParadeeManifest {
+        static MANIFEST: std::sync::OnceLock<Result<ParadeeManifest, String>> =
+            std::sync::OnceLock::new();
+        MANIFEST
+            .get_or_init(|| {
+                ParadeeManifest::parse(PARADEE_MANIFEST_JSON).map_err(|e| e.to_string())
+            })
+            .as_ref()
+            .expect("the embedded paradee-manifest.json must parse and validate")
+    }
+
+    pub fn validate(&self) -> AppResult<()> {
+        if self.model.sample_rate == 0 {
+            return Err(AppError::Other(
+                "the Paradee manifest declares a zero sample rate".into(),
+            ));
+        }
+        if !self.model.base.starts_with("https://") {
+            return Err(AppError::Other(
+                "the Paradee manifest base URL must use HTTPS".into(),
+            ));
+        }
+        if self.variants.is_empty() {
+            return Err(AppError::Other(
+                "the Paradee manifest lists no model variants".into(),
+            ));
+        }
+        for file in &self.support {
+            check_url_path(&file.path)?;
+            check_url_path(&file.target)?;
+            check_size_and_digest("paradee support", &file.target, file.size, &file.sha256)?;
+        }
+        for variant in &self.variants {
+            check_url_path(&variant.path)?;
+            check_url_path(&variant.target)?;
+            check_size_and_digest("paradee model", &variant.id, variant.size, &variant.sha256)?;
+        }
+        for voice in &self.voices {
+            voice_pack_name(&voice.id)?;
+        }
+        reject_duplicates(self.voices.iter().map(|v| v.id.as_str()), "paradee voice")?;
+        Ok(())
+    }
+
+    /// Resolves the support files plus the default (int8) Paradee model into
+    /// verifiable [`Artifact`] entries for [`Installer`].
+    pub fn resolve_default(&self) -> AppResult<Vec<Artifact>> {
+        let base = format!(
+            "{}/{}/resolve/{}",
+            self.model.base.trim_end_matches('/'),
+            self.model.repo.trim_matches('/'),
+            self.model.revision
+        );
+        let mut artifacts = Vec::with_capacity(self.support.len() + 1);
+        for file in &self.support {
+            artifacts.push(Artifact {
+                request: ArtifactRef::Paradee {
+                    target: file.target.clone(),
+                    label: file.target.clone(),
+                },
+                url: format!("{base}/{}", file.path),
+                size: file.size,
+                sha256: file.sha256.clone(),
+            });
+        }
+        let variant = self
+            .variants
+            .first()
+            .ok_or_else(|| AppError::NotFound("no Paradee model variant in manifest".into()))?;
+        artifacts.push(Artifact {
+            request: ArtifactRef::Paradee {
+                target: variant.target.clone(),
+                label: format!("paradee ({})", variant.id),
+            },
+            url: format!("{base}/{}", variant.path),
+            size: variant.size,
+            sha256: variant.sha256.clone(),
+        });
+        Ok(artifacts)
+    }
+}
+
 /// Rejects a voice id that the engine would refuse to turn into a file name.
 ///
-/// Delegates rather than restating the rule: `ChunkKey::validated_voice` is the
-/// engine's path-traversal boundary, and a second copy of that grammar is a
+/// Delegates rather than restating the rule: `ChunkKey::validate_voice_name` is
+/// the engine's path-traversal boundary, and a second copy of that grammar is a
 /// second rule to keep in step with it.
 pub fn voice_pack_name(id: &str) -> AppResult<()> {
-    ChunkKey {
-        document_id: String::new(),
-        page: 0,
-        index: 0,
-        voice: id.to_string(),
-    }
-    .validated_voice()
-    .map(|_| ())
+    ChunkKey::validate_voice_name(id).map(|_| ())
 }
 
 fn check_size_and_digest(what: &str, id: &str, size: u64, sha256: &str) -> AppResult<()> {

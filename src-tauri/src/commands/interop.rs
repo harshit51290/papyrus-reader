@@ -220,6 +220,16 @@ fn require_output_path(path: &str) -> AppResult<PathBuf> {
             "an output path cannot contain a null character".into(),
         ));
     }
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 2
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && !matches!(bytes.get(2), Some(b'\\') | Some(b'/'))
+    {
+        return Err(AppError::InvalidArgument(
+            "a drive-relative output path is not allowed".into(),
+        ));
+    }
     let path = PathBuf::from(trimmed);
     if !path.is_absolute() {
         return Err(AppError::InvalidArgument(format!(

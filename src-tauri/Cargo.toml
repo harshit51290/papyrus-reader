@@ -19,7 +19,7 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = [] }
 tauri-plugin-shell = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-dialog = "2"
@@ -48,7 +48,7 @@ lopdf = "0.34"
 rayon = "1.10"
 ort = "2.0.0-rc.9"
 rodio = "0.21.1"
-ureq = { version = "3.2.1", default-features = false, features = ["native-tls", "platform-verifier", "json", "charset", "rustls", "rustls-webpki-roots"] }
+ureq = { version = "3.2.1", default-features = false, features = ["platform-verifier", "json", "charset", "rustls", "rustls-webpki-roots"] }
 
 [features]
 default = ["custom-protocol"]

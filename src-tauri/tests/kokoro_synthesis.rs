@@ -189,4 +189,25 @@ fn the_application_finds_its_own_engine() {
         info.reason
     );
     assert_eq!(info.provider, "cpu", "no GPU runtime is present here");
+
+    // If Paradee weights are also installed, runtime() prefers paradee-8m;
+    // skip the kokoro-82m backend assertion in that case unless Kokoro is active.
+    if info.backend != "kokoro-82m" {
+        eprintln!(
+            "note: runtime selected {} because Paradee is installed; checking kokoro-82m directly if present",
+            info.backend
+        );
+        let dir = model_dir();
+        if !dir.join(KOKORO_MODEL_FILE).is_file() {
+            return;
+        }
+        let espeak = discover_espeak().expect("eSpeak NG is installed");
+        let vocabulary = Vocabulary::load(&dir).expect("the tokenizer is beside the model");
+        let phonemizer = EspeakPhonemizer::new(espeak, "en-us", vocabulary);
+        let kokoro =
+            KokoroBackend::load(&dir, &dir, Some(Box::new(phonemizer))).expect("kokoro pack loads");
+        assert_eq!(kokoro.info().backend, "kokoro-82m");
+        return;
+    }
+    assert_eq!(info.backend, "kokoro-82m");
 }

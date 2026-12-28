@@ -432,9 +432,9 @@ pub fn allowed_roots(data_dir: &Path) -> Vec<PathBuf> {
 /// # Errors
 /// [`AppError::InvalidArgument`] naming the path that was refused.
 pub fn ensure_in_allowed_roots(path: &Path, roots: &[PathBuf]) -> AppResult<()> {
-    let candidate = absolute_path(path)?;
+    let candidate = canonical_nearest(absolute_path(path)?);
     for root in roots {
-        let root = absolute_path(root)?;
+        let root = canonical_nearest(absolute_path(root)?);
         if candidate.starts_with(&root) {
             return Ok(());
         }
@@ -445,14 +445,63 @@ pub fn ensure_in_allowed_roots(path: &Path, roots: &[PathBuf]) -> AppResult<()> 
     )))
 }
 
-/// A path with no `..` in it, made absolute.
-///
-/// The `..` check is what the brief calls "a path that escapes is refused by
-/// name": a caller cannot hand the app a path that walks out of the directory
-/// it was given.
+/// Resolves symlinks for `path` if it exists, or for its nearest existing
+/// ancestor so new-file targets cannot bypass root confinement through a symlink.
+fn canonical_nearest(path: PathBuf) -> PathBuf {
+    if let Ok(canon) = path.canonicalize() {
+        return canon;
+    }
+    let mut missing: Vec<std::ffi::OsString> = Vec::new();
+    let mut current = path.as_path();
+    while !current.exists() {
+        let Some(name) = current.file_name() else {
+            return path;
+        };
+        missing.push(name.to_os_string());
+        let Some(parent) = current.parent() else {
+            return path;
+        };
+        current = parent;
+    }
+    let Ok(mut base) = current.canonicalize() else {
+        return path;
+    };
+    for part in missing.into_iter().rev() {
+        base.push(part);
+    }
+    base
+}
+
+fn is_drive_relative(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    bytes.len() >= 2
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && !matches!(bytes.get(2), Some(b'\\') | Some(b'/'))
+}
+
+/// A path with no `..`, backslashes, or drive-relative prefix, made absolute.
 fn absolute_path(path: &Path) -> AppResult<PathBuf> {
     if path.as_os_str().is_empty() {
         return Err(AppError::InvalidArgument("the path is empty".into()));
+    }
+    let raw = path.to_string_lossy();
+    if raw.contains('\0') {
+        return Err(AppError::InvalidArgument(
+            "the path contains a null byte".into(),
+        ));
+    }
+    if raw.contains('\\') {
+        return Err(AppError::InvalidArgument(format!(
+            "the path {} contains a backslash, which is not allowed",
+            path.display()
+        )));
+    }
+    if is_drive_relative(&raw) {
+        return Err(AppError::InvalidArgument(format!(
+            "the path {} is drive-relative, which is not allowed",
+            path.display()
+        )));
     }
     if path
         .components()
@@ -1477,28 +1526,55 @@ pub fn browse_archive(path: &Path) -> AppResult<Vec<ArchiveEntry>> {
         .collect())
 }
 
+/// Removes a temporary scratch file automatically on drop.
+struct TempFileGuard(PathBuf);
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Hard safety limits for untrusted ZIP archives.
+const MAX_ZIP_ENTRIES: usize = 10_000;
+const MAX_INFLATED_ENTRY_BYTES: usize = 256 * 1024 * 1024;
+const MAX_ARCHIVE_TOTAL_BYTES: usize = 512 * 1024 * 1024;
+const MAX_INITIAL_ALLOC_BYTES: usize = 4 * 1024 * 1024;
+
 /// Expands an archive into a folder, and reports how many files it wrote.
-///
-/// A name that would escape the folder is refused **by name**: an archive is
-/// untrusted input, and `../../.ssh/authorized_keys` is a name a file inside
-/// a zip can carry.
 pub fn extract_archive(path: &Path, target: &Path) -> AppResult<usize> {
     let path = readable_file(path)?;
     let target = writable_dir(target)?;
     std::fs::create_dir_all(&target)?;
+    let canon_target = target.canonicalize()?;
 
     let bytes = std::fs::read(&path)?;
     let entries = read_central_directory(&bytes)?;
 
     let mut written = 0usize;
+    let mut total_inflated = 0usize;
     for entry in entries {
         if entry.is_directory {
             continue;
         }
         let name = safe_entry_name(&entry.name)?;
-        let destination = target.join(&name);
-        // Belt and braces: the name is checked, and the result is checked too.
-        if !destination.starts_with(&target) {
+        let destination = canon_target.join(&name);
+
+        // Reject any pre-existing symlink at the destination or along its path
+        // inside `canon_target`.
+        let mut probe = canon_target.clone();
+        for component in Path::new(&name).components() {
+            probe.push(component);
+            if let Ok(meta) = std::fs::symlink_metadata(&probe) {
+                if meta.file_type().is_symlink() {
+                    return Err(AppError::InvalidArgument(format!(
+                        "the archive entry {:?} targets a symlink, so it was not written",
+                        entry.name
+                    )));
+                }
+            }
+        }
+        if !destination.starts_with(&canon_target) {
             return Err(AppError::InvalidArgument(format!(
                 "the archive entry {} would be written outside the folder",
                 entry.name
@@ -1506,8 +1582,23 @@ pub fn extract_archive(path: &Path, target: &Path) -> AppResult<usize> {
         }
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent)?;
+            let canon_parent = parent.canonicalize()?;
+            if !canon_parent.starts_with(&canon_target) {
+                return Err(AppError::InvalidArgument(format!(
+                    "the archive entry {} resolves outside the extraction folder",
+                    entry.name
+                )));
+            }
         }
         let content = read_entry(&bytes, &entry)?;
+        total_inflated = total_inflated
+            .checked_add(content.len())
+            .filter(|&n| n <= MAX_ARCHIVE_TOTAL_BYTES)
+            .ok_or_else(|| {
+                AppError::InvalidArgument(
+                    "the archive exceeds the maximum allowed extracted size".into(),
+                )
+            })?;
         std::fs::write(&destination, content)?;
         written += 1;
     }
@@ -1526,8 +1617,13 @@ fn safe_entry_name(name: &str) -> AppResult<String> {
             "the archive entry {name:?} has a name that contains a null byte"
         )));
     }
+    if name.contains('\\') || is_drive_relative(name) {
+        return Err(AppError::InvalidArgument(format!(
+            "the archive entry {name:?} contains disallowed path syntax, so it was not written"
+        )));
+    }
     let path = Path::new(name);
-    if path.is_absolute() || name.starts_with('/') || name.starts_with('\\') {
+    if path.is_absolute() || name.starts_with('/') {
         return Err(AppError::InvalidArgument(format!(
             "the archive entry {name:?} has an absolute name, so it was not written"
         )));
@@ -1544,12 +1640,6 @@ fn safe_entry_name(name: &str) -> AppResult<String> {
 }
 
 /// Packs the library into one file.
-///
-/// The archive carries the database and a manifest, and nothing else: the
-/// reader's *books* are their own files, and copying them into a backup would
-/// double the size of the library for no gain. The dated copies the app takes
-/// on its own schedule are [`crate::services::backup`]'s job; this is the
-/// one file the reader can put on a memory stick.
 pub fn backup_archive(db: &Database, data_dir: &Path, output: &Path) -> AppResult<BackupReport> {
     let output = absolute_path(output)?;
     if output.extension().and_then(|ext| ext.to_str()) != Some("zip") {
@@ -1565,10 +1655,8 @@ pub fn backup_archive(db: &Database, data_dir: &Path, output: &Path) -> AppResul
     let documents = live_documents(db)?.len() as u64;
     let created_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
 
-    // The database is copied with SQLite's own backup API, so the copy is a
-    // consistent snapshot rather than a byte copy of a database that is still
-    // writing.
     let scratch = data_dir.join(format!(".papyrus-archive-{}.db", uuid::Uuid::new_v4()));
+    let _scratch_guard = TempFileGuard(scratch.clone());
     {
         let guard = db
             .conn()
@@ -1586,26 +1674,21 @@ pub fn backup_archive(db: &Database, data_dir: &Path, output: &Path) -> AppResul
         "documents": documents,
     });
 
+    let db_bytes = std::fs::read(&scratch)?;
     let mut files: Vec<(String, Vec<u8>)> = vec![
         (
             ARCHIVE_MANIFEST.to_string(),
             manifest.to_string().into_bytes(),
         ),
-        (
-            ARCHIVE_DATABASE.to_string(),
-            std::fs::read(&scratch).unwrap_or_default(),
-        ),
+        (ARCHIVE_DATABASE.to_string(), db_bytes),
     ];
     files.sort_by(|left, right| left.0.cmp(&right.0));
 
-    let archive = write_zip(&files);
-    // The archive is written to a name nothing reads and then renamed into
-    // place, so a crash halfway through does not leave a truncated archive
-    // under the name the reader will try to restore from.
+    let archive = write_zip(&files)?;
     let partial = output.with_extension("zip.partial");
+    let _partial_guard = TempFileGuard(partial.clone());
     std::fs::write(&partial, &archive)?;
     std::fs::rename(&partial, &output)?;
-    let _ = std::fs::remove_file(&scratch);
 
     Ok(BackupReport {
         path: output.display().to_string(),
@@ -1616,11 +1699,6 @@ pub fn backup_archive(db: &Database, data_dir: &Path, output: &Path) -> AppResul
 }
 
 /// Puts a library back from an archive.
-///
-/// With `confirmed` false **nothing happens**: the archive is not read, the
-/// database is not touched, and the report says that it did nothing and why.
-/// With `confirmed` true the archive is checked first — its own integrity and
-/// its schema version — and only then does it replace the live database.
 pub fn restore_archive(archive: &Path, db: &Database, confirmed: bool) -> AppResult<RestoreReport> {
     if !confirmed {
         return Ok(RestoreReport {
@@ -1645,15 +1723,12 @@ pub fn restore_archive(archive: &Path, db: &Database, confirmed: bool) -> AppRes
         })?;
     let content = read_entry(&bytes, entry)?;
 
-    // The archive's own database is checked before it is allowed to replace
-    // the live one: a corrupt archive that replaced a sound library would be
-    // the worst outcome the feature could have.
     let scratch = std::env::temp_dir().join(format!("papyrus-restore-{}.db", uuid::Uuid::new_v4()));
+    let _scratch_guard = TempFileGuard(scratch.clone());
     std::fs::write(&scratch, &content)?;
     let check = Connection::open(&scratch)?;
     let integrity: String = check.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
     if !integrity.eq_ignore_ascii_case("ok") {
-        let _ = std::fs::remove_file(&scratch);
         return Err(AppError::InvalidArgument(format!(
             "the archive's database fails its own integrity check ({integrity}), so it was not restored"
         )));
@@ -1661,14 +1736,8 @@ pub fn restore_archive(archive: &Path, db: &Database, confirmed: bool) -> AppRes
     let schema_version: i64 = check.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     drop(check);
 
-    // The scratch copy is the archive's database, and it stays on disk until
-    // the restore has read every page of it: the backup API below opens this
-    // same path, and deleting it first would hand the restore an *empty*
-    // database — the new file SQLite would create at the name — which would
-    // then replace the reader's library with nothing.
     let current = crate::database::migrations::CURRENT_VERSION;
     if schema_version != i64::from(current) {
-        let _ = std::fs::remove_file(&scratch);
         return Err(AppError::InvalidArgument(format!(
             "the archive carries schema {schema_version}; this version of Papyrus reads \
              schema {current}, so it was not restored"
@@ -1687,7 +1756,6 @@ pub fn restore_archive(archive: &Path, db: &Database, confirmed: bool) -> AppRes
         restore.run_to_completion(256, Duration::from_millis(0), None)?;
     }
     drop(source);
-    let _ = std::fs::remove_file(&scratch);
 
     Ok(RestoreReport {
         applied: true,
@@ -1704,6 +1772,7 @@ pub fn restore_archive(archive: &Path, db: &Database, confirmed: bool) -> AppRes
 struct CentralEntry {
     name: String,
     method: u16,
+    crc32: u32,
     compressed_size: u64,
     size: u64,
     local_offset: u64,
@@ -1725,8 +1794,6 @@ fn read_central_directory(bytes: &[u8]) -> AppResult<Vec<CentralEntry>> {
         ));
     }
 
-    // The end-of-central-directory record is at the end, but a comment may
-    // follow it, so it is searched for from the back.
     let mut eocd = None;
     let start = bytes.len().saturating_sub(22 + 0xFFFF);
     let mut index = bytes.len() - 22;
@@ -1753,6 +1820,11 @@ fn read_central_directory(bytes: &[u8]) -> AppResult<Vec<CentralEntry>> {
     };
 
     let count = u16::from_le_bytes([bytes[eocd + 10], bytes[eocd + 11]]) as usize;
+    if count > MAX_ZIP_ENTRIES {
+        return Err(AppError::InvalidArgument(format!(
+            "the zip archive lists {count} entries, which exceeds the limit of {MAX_ZIP_ENTRIES}"
+        )));
+    }
     let directory_offset = u32::from_le_bytes([
         bytes[eocd + 16],
         bytes[eocd + 17],
@@ -1760,10 +1832,13 @@ fn read_central_directory(bytes: &[u8]) -> AppResult<Vec<CentralEntry>> {
         bytes[eocd + 19],
     ]) as usize;
 
-    let mut entries: Vec<CentralEntry> = Vec::with_capacity(count);
+    let mut entries: Vec<CentralEntry> = Vec::with_capacity(count.min(256));
     let mut cursor = directory_offset;
     for _ in 0..count {
-        if cursor + 46 > bytes.len() {
+        let header_end = cursor.checked_add(46).ok_or_else(|| {
+            AppError::InvalidArgument("the zip archive's central directory offset overflows".into())
+        })?;
+        if header_end > bytes.len() {
             return Err(AppError::InvalidArgument(
                 "the zip archive's central directory is truncated".into(),
             ));
@@ -1780,6 +1855,12 @@ fn read_central_directory(bytes: &[u8]) -> AppResult<Vec<CentralEntry>> {
             ));
         }
         let method = u16::from_le_bytes([bytes[cursor + 10], bytes[cursor + 11]]);
+        let crc32 = u32::from_le_bytes([
+            bytes[cursor + 16],
+            bytes[cursor + 17],
+            bytes[cursor + 18],
+            bytes[cursor + 19],
+        ]);
         let compressed_size = u32::from_le_bytes([
             bytes[cursor + 20],
             bytes[cursor + 21],
@@ -1801,8 +1882,10 @@ fn read_central_directory(bytes: &[u8]) -> AppResult<Vec<CentralEntry>> {
             bytes[cursor + 44],
             bytes[cursor + 45],
         ]) as u64;
-        let name_start = cursor + 46;
-        let name_end = name_start + name_len;
+        let name_start = header_end;
+        let name_end = name_start.checked_add(name_len).ok_or_else(|| {
+            AppError::InvalidArgument("the zip archive's entry name length overflows".into())
+        })?;
         if name_end > bytes.len() {
             return Err(AppError::InvalidArgument(
                 "the zip archive's central directory is truncated".into(),
@@ -1813,21 +1896,31 @@ fn read_central_directory(bytes: &[u8]) -> AppResult<Vec<CentralEntry>> {
         entries.push(CentralEntry {
             name,
             method,
+            crc32,
             compressed_size,
             size,
             local_offset,
             is_directory,
         });
-        cursor = name_end + extra_len + comment_len;
+        cursor = name_end
+            .checked_add(extra_len)
+            .and_then(|v| v.checked_add(comment_len))
+            .ok_or_else(|| {
+                AppError::InvalidArgument("the zip archive's central directory overflows".into())
+            })?;
     }
 
     Ok(entries)
 }
 
-/// Reads one entry's content out of a zip file.
+/// Reads one entry's content out of a zip file and verifies its CRC-32 checksum.
 fn read_entry(bytes: &[u8], entry: &CentralEntry) -> AppResult<Vec<u8>> {
-    let offset = entry.local_offset as usize;
-    if offset + 30 > bytes.len() {
+    let offset = usize::try_from(entry.local_offset)
+        .map_err(|_| AppError::InvalidArgument("the zip archive entry offset overflows".into()))?;
+    let header_end = offset.checked_add(30).ok_or_else(|| {
+        AppError::InvalidArgument("the zip archive entry header overflows".into())
+    })?;
+    if header_end > bytes.len() {
         return Err(AppError::InvalidArgument(
             "the zip archive is truncated".into(),
         ));
@@ -1845,8 +1938,16 @@ fn read_entry(bytes: &[u8], entry: &CentralEntry) -> AppResult<Vec<u8>> {
     }
     let name_len = u16::from_le_bytes([bytes[offset + 26], bytes[offset + 27]]) as usize;
     let extra_len = u16::from_le_bytes([bytes[offset + 28], bytes[offset + 29]]) as usize;
-    let data_start = offset + 30 + name_len + extra_len;
-    let data_end = data_start + entry.compressed_size as usize;
+    let data_start = header_end
+        .checked_add(name_len)
+        .and_then(|v| v.checked_add(extra_len))
+        .ok_or_else(|| AppError::InvalidArgument("the zip archive data offset overflows".into()))?;
+    let comp_len = usize::try_from(entry.compressed_size).map_err(|_| {
+        AppError::InvalidArgument("the zip archive compressed size overflows".into())
+    })?;
+    let data_end = data_start
+        .checked_add(comp_len)
+        .ok_or_else(|| AppError::InvalidArgument("the zip archive data range overflows".into()))?;
     if data_end > bytes.len() {
         return Err(AppError::InvalidArgument(
             "the zip archive is truncated".into(),
@@ -1854,30 +1955,68 @@ fn read_entry(bytes: &[u8], entry: &CentralEntry) -> AppResult<Vec<u8>> {
     }
     let data = &bytes[data_start..data_end];
 
-    match entry.method {
-        0 => Ok(data.to_vec()),
-        8 => inflate(data, entry.size as usize),
-        other => Err(AppError::InvalidArgument(format!(
-            "the archive entry {:?} is stored with method {other}, which this build cannot read",
+    let content = match entry.method {
+        0 => {
+            if data.len() > MAX_INFLATED_ENTRY_BYTES {
+                return Err(AppError::InvalidArgument(format!(
+                    "the archive entry {:?} exceeds the maximum allowed size",
+                    entry.name
+                )));
+            }
+            data.to_vec()
+        }
+        8 => {
+            let expected = usize::try_from(entry.size)
+                .ok()
+                .filter(|&n| n <= MAX_INFLATED_ENTRY_BYTES)
+                .ok_or_else(|| {
+                    AppError::InvalidArgument(format!(
+                        "the archive entry {:?} exceeds the maximum allowed size",
+                        entry.name
+                    ))
+                })?;
+            inflate(data, expected)?
+        }
+        other => {
+            let msg = format!(
+                "the archive entry {:?} is stored with method {other}, which this build cannot read",
+                entry.name
+            );
+            return Err(AppError::InvalidArgument(msg));
+        }
+    };
+
+    let actual_crc = crc32(&content);
+    if actual_crc != entry.crc32 {
+        return Err(AppError::InvalidArgument(format!(
+            "the archive entry {:?} failed its CRC-32 checksum",
             entry.name
-        ))),
+        )));
     }
+    Ok(content)
 }
 
-/// Writes a zip file. The entries are *stored*, not deflated.
-///
-/// A stored entry is a valid zip entry, and the file this writes is a zip file
-/// any tool can open. Compressing it would need a deflate compressor, and a
-/// backup that cannot be read by anything else is not worth the bytes.
-fn write_zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
+/// Writes a zip file (stored entries), failing cleanly if sizes exceed ZIP32 bounds.
+fn write_zip(files: &[(String, Vec<u8>)]) -> AppResult<Vec<u8>> {
     let mut out: Vec<u8> = Vec::new();
     let mut directory: Vec<u8> = Vec::new();
-    let mut count = 0u16;
+    let count = u16::try_from(files.len())
+        .map_err(|_| AppError::InvalidArgument("too many files for a ZIP32 archive".into()))?;
 
     for (name, content) in files {
-        let offset = out.len() as u32;
-        let crc = crc32(content);
+        let offset = u32::try_from(out.len()).map_err(|_| {
+            AppError::InvalidArgument("the archive exceeds the 4 GiB ZIP32 limit".into())
+        })?;
+        let content_len = u32::try_from(content.len()).map_err(|_| {
+            AppError::InvalidArgument(format!(
+                "the archive entry {name:?} exceeds the 4 GiB ZIP32 limit"
+            ))
+        })?;
         let name_bytes = name.as_bytes();
+        let name_len = u16::try_from(name_bytes.len()).map_err(|_| {
+            AppError::InvalidArgument(format!("the archive entry name {name:?} is too long"))
+        })?;
+        let crc = crc32(content);
 
         out.extend_from_slice(&LOCAL_SIGNATURE.to_le_bytes());
         out.extend_from_slice(&20u16.to_le_bytes()); // version needed
@@ -1886,9 +2025,9 @@ fn write_zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
         out.extend_from_slice(&0u16.to_le_bytes()); // time
         out.extend_from_slice(&0u16.to_le_bytes()); // date
         out.extend_from_slice(&crc.to_le_bytes());
-        out.extend_from_slice(&(content.len() as u32).to_le_bytes());
-        out.extend_from_slice(&(content.len() as u32).to_le_bytes());
-        out.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        out.extend_from_slice(&content_len.to_le_bytes());
+        out.extend_from_slice(&content_len.to_le_bytes());
+        out.extend_from_slice(&name_len.to_le_bytes());
         out.extend_from_slice(&0u16.to_le_bytes()); // extra length
         out.extend_from_slice(name_bytes);
         out.extend_from_slice(content);
@@ -1901,9 +2040,9 @@ fn write_zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
         directory.extend_from_slice(&0u16.to_le_bytes()); // time
         directory.extend_from_slice(&0u16.to_le_bytes()); // date
         directory.extend_from_slice(&crc.to_le_bytes());
-        directory.extend_from_slice(&(content.len() as u32).to_le_bytes());
-        directory.extend_from_slice(&(content.len() as u32).to_le_bytes());
-        directory.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        directory.extend_from_slice(&content_len.to_le_bytes());
+        directory.extend_from_slice(&content_len.to_le_bytes());
+        directory.extend_from_slice(&name_len.to_le_bytes());
         directory.extend_from_slice(&0u16.to_le_bytes()); // extra length
         directory.extend_from_slice(&0u16.to_le_bytes()); // comment length
         directory.extend_from_slice(&0u16.to_le_bytes()); // disk number
@@ -1911,12 +2050,14 @@ fn write_zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
         directory.extend_from_slice(&0u32.to_le_bytes()); // external attributes
         directory.extend_from_slice(&offset.to_le_bytes());
         directory.extend_from_slice(name_bytes);
-
-        count = count.saturating_add(1);
     }
 
-    let directory_offset = out.len() as u32;
-    let directory_size = directory.len() as u32;
+    let directory_offset = u32::try_from(out.len()).map_err(|_| {
+        AppError::InvalidArgument("the archive exceeds the 4 GiB ZIP32 limit".into())
+    })?;
+    let directory_size = u32::try_from(directory.len()).map_err(|_| {
+        AppError::InvalidArgument("the archive central directory exceeds ZIP32 limits".into())
+    })?;
     out.extend_from_slice(&directory);
     out.extend_from_slice(&EOCD_SIGNATURE.to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes()); // this disk
@@ -1926,7 +2067,7 @@ fn write_zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     out.extend_from_slice(&directory_size.to_le_bytes());
     out.extend_from_slice(&directory_offset.to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes()); // comment length
-    out
+    Ok(out)
 }
 
 /// The CRC-32 of a buffer, as the zip format wants it.
@@ -2001,7 +2142,11 @@ impl<'a> BitReader<'a> {
     /// Reads a whole stored block.
     fn stored(&mut self) -> AppResult<Vec<u8>> {
         self.align();
-        if self.byte + 4 > self.data.len() {
+        if self
+            .byte
+            .checked_add(4)
+            .map_or(true, |e| e > self.data.len())
+        {
             return Err(AppError::InvalidArgument(
                 "the compressed data ends in the middle of a block".into(),
             ));
@@ -2015,13 +2160,16 @@ impl<'a> BitReader<'a> {
             ));
         }
         self.byte += 4;
-        if self.byte + length > self.data.len() {
+        let end = self.byte.checked_add(length).ok_or_else(|| {
+            AppError::InvalidArgument("the compressed data block length overflows".into())
+        })?;
+        if end > self.data.len() {
             return Err(AppError::InvalidArgument(
                 "the compressed data ends in the middle of a block".into(),
             ));
         }
-        let block = self.data[self.byte..self.byte + length].to_vec();
-        self.byte += length;
+        let block = self.data[self.byte..end].to_vec();
+        self.byte = end;
         Ok(block)
     }
 }
@@ -2121,14 +2269,10 @@ const DISTANCE_EXTRA: [u8; 30] = [
     13,
 ];
 
-/// Expands a deflate stream.
-///
-/// The decoder for RFC 1951: stored blocks, fixed Huffman blocks and dynamic
-/// Huffman blocks. Public so the decoder can be tested against streams it did
-/// not read out of an archive.
+/// Expands a deflate stream with bounded initial allocation and output size.
 pub fn inflate(data: &[u8], expected: usize) -> AppResult<Vec<u8>> {
     let mut reader = BitReader::new(data);
-    let mut out: Vec<u8> = Vec::with_capacity(expected);
+    let mut out: Vec<u8> = Vec::with_capacity(expected.min(MAX_INITIAL_ALLOC_BYTES));
 
     loop {
         let last = reader.bits(1)?;
@@ -2136,6 +2280,15 @@ pub fn inflate(data: &[u8], expected: usize) -> AppResult<Vec<u8>> {
         match kind {
             0 => {
                 let block = reader.stored()?;
+                if out
+                    .len()
+                    .checked_add(block.len())
+                    .map_or(true, |n| n > MAX_INFLATED_ENTRY_BYTES)
+                {
+                    return Err(AppError::InvalidArgument(
+                        "the compressed entry expands beyond the maximum allowed size".into(),
+                    ));
+                }
                 out.extend_from_slice(&block);
             }
             1 => {
@@ -2229,12 +2382,28 @@ fn inflate_block(
     loop {
         let symbol = literals.decode(reader)?;
         match symbol {
-            0..=255 => out.push(symbol as u8),
+            0..=255 => {
+                if out.len() >= MAX_INFLATED_ENTRY_BYTES {
+                    return Err(AppError::InvalidArgument(
+                        "the compressed entry expands beyond the maximum allowed size".into(),
+                    ));
+                }
+                out.push(symbol as u8);
+            }
             256 => return Ok(()),
             257..=285 => {
                 let index = symbol as usize - 257;
                 let length =
                     LENGTH_BASE[index] as usize + reader.bits(LENGTH_EXTRA[index] as u32)? as usize;
+                if out
+                    .len()
+                    .checked_add(length)
+                    .map_or(true, |n| n > MAX_INFLATED_ENTRY_BYTES)
+                {
+                    return Err(AppError::InvalidArgument(
+                        "the compressed entry expands beyond the maximum allowed size".into(),
+                    ));
+                }
                 let distance_symbol = distances.decode(reader)? as usize;
                 if distance_symbol >= DISTANCE_BASE.len() {
                     return Err(AppError::InvalidArgument(
@@ -2268,10 +2437,6 @@ fn inflate_block(
 // ===========================================================================
 
 /// Prints a document with the system's own print handler.
-///
-/// The file is handed to the platform rather than rendered here: this build
-/// has no page rasteriser, and the operating system already knows how to
-/// print a PDF.
 pub fn print_document(db: &Database, document_id: &str) -> AppResult<()> {
     let document = library::get(db, document_id)?;
     let path = PathBuf::from(&document.path);
@@ -2282,14 +2447,12 @@ pub fn print_document(db: &Database, document_id: &str) -> AppResult<()> {
     #[cfg(target_os = "windows")]
     {
         let status = std::process::Command::new("powershell")
+            .env("PAPYRUS_PRINT_PATH", &document.path)
             .args([
                 "-NoProfile",
                 "-NonInteractive",
                 "-Command",
-                &format!(
-                    "Start-Process -FilePath '{}' -Verb Print",
-                    document.path.replace('\'', "''")
-                ),
+                "Start-Process -FilePath $env:PAPYRUS_PRINT_PATH -Verb Print",
             ])
             .status()?;
         if !status.success() {
@@ -2302,6 +2465,7 @@ pub fn print_document(db: &Database, document_id: &str) -> AppResult<()> {
     #[cfg(target_os = "macos")]
     {
         let status = std::process::Command::new("lp")
+            .arg("--")
             .arg(&document.path)
             .status()?;
         if !status.success() {
@@ -2314,6 +2478,7 @@ pub fn print_document(db: &Database, document_id: &str) -> AppResult<()> {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let status = std::process::Command::new("lpr")
+            .arg("--")
             .arg(&document.path)
             .status()?;
         if !status.success() {
@@ -2327,11 +2492,6 @@ pub fn print_document(db: &Database, document_id: &str) -> AppResult<()> {
 }
 
 /// Hands a document to the system, so the reader can share it from there.
-///
-/// The system's share sheet is a platform service this build cannot call
-/// directly, so the document is handed to the system's default handler —
-/// where the reader's own share and print menu is — and the path is returned
-/// so the panel can put it on the clipboard.
 pub fn share_document(db: &Database, document_id: &str) -> AppResult<String> {
     let document = library::get(db, document_id)?;
     let path = PathBuf::from(&document.path);

@@ -244,28 +244,46 @@ fn images_to_pdf_inner(db: &Database, images: &[String], output: &str) -> AppRes
 
 // ── Boundary checks ────────────────────────────────────────────────────
 
-/// Checks that a caller gave a path to read from.
-fn require_source_path(path: &str) -> AppResult<PathBuf> {
-    if path.trim().is_empty() {
-        return Err(AppError::InvalidArgument(
-            "a source file path is required".into(),
-        ));
+fn validate_ipc_path(path: &str, label: &str) -> AppResult<PathBuf> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::InvalidArgument(format!("a {label} is required")));
     }
-    Ok(PathBuf::from(path))
+    if trimmed.contains('\0') {
+        return Err(AppError::InvalidArgument(format!(
+            "a {label} cannot contain a null byte"
+        )));
+    }
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 2
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && !matches!(bytes.get(2), Some(b'\\') | Some(b'/'))
+    {
+        return Err(AppError::InvalidArgument(format!(
+            "a drive-relative {label} is not allowed"
+        )));
+    }
+    let pb = PathBuf::from(trimmed);
+    if pb
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(AppError::InvalidArgument(format!(
+            "a {label} cannot contain '..'"
+        )));
+    }
+    Ok(pb)
 }
 
-/// Checks that a caller gave a path to write to.
-///
-/// The path is data, not a command: it is never handed to a shell. What it
-/// does get is a check that it is a path at all, because an empty string
-/// would otherwise become the current directory.
+/// Checks that a caller gave a safe path to read from.
+fn require_source_path(path: &str) -> AppResult<PathBuf> {
+    validate_ipc_path(path, "source file path")
+}
+
+/// Checks that a caller gave a safe path to write to.
 fn require_output_path(path: &str) -> AppResult<PathBuf> {
-    if path.trim().is_empty() {
-        return Err(AppError::InvalidArgument(
-            "an output path is required".into(),
-        ));
-    }
-    Ok(PathBuf::from(path))
+    validate_ipc_path(path, "output path")
 }
 
 #[cfg(test)]

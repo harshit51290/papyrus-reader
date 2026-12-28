@@ -1,8 +1,8 @@
-//! Bookmark commands (features 508â€“517).
+//! Bookmark commands (features 508–517).
 //!
 //! Thin shells over [`crate::services::bookmarks`], on the same terms as the
-//! annotation commands are over `annotations`. Every rule â€” the star's
-//! idempotence, the trail's cap, the colour check â€” lives in the service, so
+//! annotation commands are over `annotations`. Every rule — the star's
+//! idempotence, the trail's cap, the colour check — lives in the service, so
 //! none of it needs a Tauri runtime to be tested.
 
 use std::collections::BTreeMap;

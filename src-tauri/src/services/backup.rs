@@ -239,20 +239,51 @@ pub fn list_backups(data_dir: &Path) -> AppResult<Vec<Backup>> {
 /// The path is checked against the backups folder, because it arrives over
 /// IPC and a restore is a write.
 pub fn restore_backup(db: &Database, data_dir: &Path, path: &Path) -> AppResult<()> {
-    let dir = backups_dir(data_dir);
-    if !path.starts_with(&dir) {
+    let raw = path.to_string_lossy();
+    if raw.contains('\0')
+        || raw.contains('\\')
+        || path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        || (raw.len() >= 2
+            && raw.as_bytes()[0].is_ascii_alphabetic()
+            && raw.as_bytes()[1] == b':'
+            && !matches!(raw.as_bytes().get(2), Some(b'\\') | Some(b'/')))
+    {
         return Err(AppError::InvalidArgument(format!(
-            "{} is not a backup in {}",
-            path.display(),
-            dir.display()
+            "{} is not a valid backup path",
+            path.display()
         )));
     }
+    let dir = backups_dir(data_dir);
     if !path.is_file() {
         return Err(AppError::NotFound(format!(
             "there is no backup at {}",
             path.display()
         )));
     }
+    let canon_dir = dir.canonicalize().map_err(|_| {
+        AppError::InvalidArgument(format!(
+            "{} is not a backup in {}",
+            path.display(),
+            dir.display()
+        ))
+    })?;
+    let canon_path = path.canonicalize().map_err(|_| {
+        AppError::InvalidArgument(format!(
+            "{} is not a backup in {}",
+            path.display(),
+            dir.display()
+        ))
+    })?;
+    if !canon_path.starts_with(&canon_dir) {
+        return Err(AppError::InvalidArgument(format!(
+            "{} is not a backup in {}",
+            path.display(),
+            dir.display()
+        )));
+    }
+    let path = canon_path.as_path();
 
     let schema_version = schema_version_of(path).unwrap_or(-1);
     if schema_version != CURRENT_VERSION {

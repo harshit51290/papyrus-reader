@@ -180,14 +180,309 @@ fn voice_shape(db: &Database) -> (Pitch, Volume) {
     (pitch, volume)
 }
 
-/// Where the Kokoro weights live, relative to the platform data directory.
-///
-/// Mirrors `lib.rs::data_dir` deliberately: the same directory the database is
-/// opened in, so the voice pack is where the rest of the app's data is.
+/// Where the voice packs live, using the portable-aware resolver.
 fn data_dir() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("com.papyrus.reader")
+    crate::services::system::resolve_data_dir()
+}
+
+/// Settings key for the global selected narration voice.
+const VOICE_KEY: &str = "narration.voice";
+/// Settings key prefix for per-document narration voice overrides.
+const VOICE_DOC_PREFIX: &str = "narration.voice.";
+
+/// One selectable narration voice exposed to the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceOption {
+    pub id: String,
+    pub name: String,
+    pub accent: String,
+    pub gender: String,
+    pub description: String,
+    pub engine: String,
+    pub installed: bool,
+}
+
+/// Complete narration voice catalog and engine availability snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceCatalog {
+    pub active_engine: Option<String>,
+    pub selected_voice: String,
+    pub model_installed: bool,
+    pub paradee_installed: bool,
+    pub kokoro_installed: bool,
+    pub espeak_available: bool,
+    pub voices: Vec<VoiceOption>,
+}
+
+fn voice_doc_key(document_id: &str) -> String {
+    format!("{VOICE_DOC_PREFIX}{document_id}")
+}
+
+/// Reads the persisted voice for `document_id`, falling back to the global
+/// preference and then `af_heart`.
+pub fn selected_voice(
+    db: &Database,
+    runtime: &NarrationRuntime,
+    document_id: Option<&str>,
+) -> String {
+    if let Some(doc_id) = document_id.filter(|id| !id.trim().is_empty()) {
+        if let Ok(Some(setting)) = settings::get(db, &voice_doc_key(doc_id)) {
+            let trimmed = setting.value.trim();
+            if ChunkKey::validate_voice_name(trimmed).is_ok() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    if let Ok(Some(setting)) = settings::get(db, VOICE_KEY) {
+        let trimmed = setting.value.trim();
+        if ChunkKey::validate_voice_name(trimmed).is_ok() {
+            return trimmed.to_string();
+        }
+    }
+    runtime.selected_voice()
+}
+
+/// Lists Paradee 8M v1.2 voices (always) plus any installed Kokoro voices.
+pub fn list_voices(
+    db: &Database,
+    runtime: &NarrationRuntime,
+    document_id: Option<&str>,
+) -> AppResult<VoiceCatalog> {
+    if let Some(doc_id) = document_id {
+        validate_document_id(doc_id)?;
+    }
+    let root = data_dir();
+    let paradee_installed = crate::services::model_store::paradee_installed_in(&root);
+    let kokoro_installed = crate::services::model_store::kokoro_installed_in(&root);
+    let espeak_available = crate::tts::phonemizer::discover_espeak().is_ok();
+    let active_engine = runtime.backend().map(|b| b.info().backend).or_else(|| {
+        if paradee_installed && espeak_available {
+            Some(ChunkKey::PARADEE_ENGINE.to_string())
+        } else if kokoro_installed && espeak_available {
+            Some(ChunkKey::DEFAULT_ENGINE.to_string())
+        } else {
+            None
+        }
+    });
+
+    let mut voices = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
+    let paradee_manifest = crate::tts::model_store::ParadeeManifest::embedded();
+    for entry in &paradee_manifest.voices {
+        seen_ids.insert(entry.id.as_str());
+        voices.push(VoiceOption {
+            id: entry.id.clone(),
+            name: entry.name.clone(),
+            accent: entry.accent.clone(),
+            gender: entry.gender.clone(),
+            description: entry.description.clone(),
+            engine: ChunkKey::PARADEE_ENGINE.to_string(),
+            installed: paradee_installed,
+        });
+    }
+
+    if kokoro_installed {
+        let store = crate::services::model_store::FsStore::rooted(root.clone());
+        let kokoro_manifest = crate::tts::model_store::KokoroManifest::embedded();
+        if let Ok(installed_ids) =
+            crate::tts::model_store::installed_voices(kokoro_manifest, &store)
+        {
+            for entry in &kokoro_manifest.voices {
+                if !installed_ids.iter().any(|id| id == &entry.id) {
+                    continue;
+                }
+                if seen_ids.contains(entry.id.as_str()) {
+                    continue;
+                }
+                voices.push(VoiceOption {
+                    id: entry.id.clone(),
+                    name: entry.name.clone(),
+                    accent: entry.lang_code.clone(),
+                    gender: entry.gender.clone(),
+                    description: format!("{} ({})", entry.language, entry.region),
+                    engine: ChunkKey::DEFAULT_ENGINE.to_string(),
+                    installed: true,
+                });
+            }
+        }
+    }
+
+    let selected = selected_voice(db, runtime, document_id);
+    Ok(VoiceCatalog {
+        active_engine,
+        selected_voice: selected,
+        model_installed: paradee_installed || kokoro_installed,
+        paradee_installed,
+        kokoro_installed,
+        espeak_available,
+        voices,
+    })
+}
+
+/// Validates and persists a narration voice globally or per document, updating
+/// the active session and flushing queued audio if the voice changed.
+pub fn set_voice(
+    db: &Database,
+    runtime: &NarrationRuntime,
+    voice: &str,
+    document_id: Option<&str>,
+) -> AppResult<String> {
+    let voice = ChunkKey::validate_voice_name(voice.trim())?;
+    let in_paradee = crate::tts::model_store::ParadeeManifest::embedded()
+        .voices
+        .iter()
+        .any(|v| v.id == voice);
+    let in_kokoro = crate::tts::model_store::KokoroManifest::embedded()
+        .voices
+        .iter()
+        .any(|v| v.id == voice);
+    if !in_paradee && !in_kokoro {
+        return Err(AppError::NotFound(format!(
+            "voice {voice:?} is not a known Paradee or Kokoro voice"
+        )));
+    }
+    if let Some(doc_id) = document_id {
+        validate_document_id(doc_id)?;
+        settings::set(db, &voice_doc_key(doc_id), voice)?;
+    } else {
+        settings::set(db, VOICE_KEY, voice)?;
+    }
+    runtime.set_selected_voice(voice.to_string());
+
+    let mut should_restream = false;
+    let matches_session = runtime
+        .with_status(|s| document_id.map_or(true, |id| s.document_id() == id))
+        .unwrap_or(false);
+    if matches_session {
+        runtime.with_session(|session| {
+            if session.voice() != voice {
+                session.set_voice(voice);
+                should_restream = session.state() == NarrationState::Playing;
+            }
+        });
+        if should_restream {
+            restream(db, runtime)?;
+        } else {
+            let _ = runtime.with_player(|player| player.clear());
+        }
+    }
+    Ok(voice.to_string())
+}
+
+/// Synthesizes and plays a single word (feature 387 fallback).
+pub fn speak_word(
+    db: &Database,
+    runtime: &NarrationRuntime,
+    word: &str,
+    voice: Option<&str>,
+) -> AppResult<bool> {
+    let trimmed = word.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::InvalidArgument(
+            "a word to pronounce is required".into(),
+        ));
+    }
+    if trimmed.chars().count() > 256 {
+        return Err(AppError::InvalidArgument(
+            "the word to pronounce is too long".into(),
+        ));
+    }
+    let chosen_voice = match voice.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(v) => ChunkKey::validate_voice_name(v)?.to_string(),
+        None => selected_voice(db, runtime, None),
+    };
+    let backend = runtime.ensure_backend(&data_dir())?;
+    let spoken = apply_pronunciation(db, trimmed)?;
+    if spoken.trim().is_empty() {
+        return Err(AppError::Tts("the word produced no speakable text".into()));
+    }
+    let audio = backend.synthesize(&SynthesisRequest {
+        text: spoken,
+        voice: chosen_voice,
+        speed: 1.0,
+    })?;
+    if audio.samples.is_empty() {
+        return Ok(false);
+    }
+    runtime.ensure_player()?;
+    let shaped = {
+        let (pitch, volume) = voice_shape(db);
+        voice::shape(&audio, pitch, volume)
+    };
+    runtime
+        .with_player(|player| player.play_oneshot(&shaped))
+        .ok_or_else(|| AppError::Tts("no audio output device is open".into()))??;
+    Ok(true)
+}
+
+/// Synthesises queued utterances WITHOUT holding `runtime.session` across
+/// cache reads or ONNX inference, so `pause`/`stop`/`status` remain responsive.
+fn fill_unlocked(
+    db: &Database,
+    runtime: &NarrationRuntime,
+    backend: &dyn SynthesisBackend,
+) -> AppResult<Vec<SynthesizedChunk>> {
+    let rules = pronunciation_rules(db)?;
+    let engine_name = backend.info().backend;
+
+    let Some((doc_id, generation, planned)) = runtime
+        .with_session(|session| {
+            session.set_pronunciation_rules(rules);
+            let planned = session.plan_next_chunks(&engine_name)?;
+            Ok::<_, AppError>((
+                session.document_id().to_string(),
+                session.generation(),
+                planned,
+            ))
+        })
+        .transpose()?
+    else {
+        return Err(AppError::Other("the narration session disappeared".into()));
+    };
+
+    if planned.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let cache = ChunkCache::new(db);
+    let mut synthesized = Vec::with_capacity(planned.len());
+    for item in planned {
+        let hit = cache.get(&item.key, &item.spoken)?;
+        let (audio, from_cache) = match hit {
+            Some(audio) => (audio, true),
+            None => {
+                let audio = backend.synthesize(&SynthesisRequest {
+                    text: item.spoken.clone(),
+                    voice: item.voice.clone(),
+                    speed: 1.0,
+                })?;
+                cache.put(&item.key, &item.spoken, &audio)?;
+                (audio, false)
+            }
+        };
+        if audio.samples.is_empty() {
+            continue;
+        }
+        synthesized.push(SynthesizedChunk::new(
+            item.key,
+            item.utterance,
+            audio,
+            from_cache,
+        ));
+    }
+
+    let pushed = runtime.with_session(|session| {
+        if session.document_id() != doc_id || session.generation() != generation {
+            return Vec::new();
+        }
+        for chunk in &synthesized {
+            session.push_chunk(chunk.clone());
+        }
+        synthesized
+    });
+    Ok(pushed.unwrap_or_default())
 }
 
 // ── Use cases ──────────────────────────────────────────────────────────
@@ -212,7 +507,12 @@ pub fn open(
     // rather than leaving a voice reading something that is no longer open.
     runtime.unload();
 
-    let mut session = NarrationSession::new(document_id, engine_for(runtime));
+    let voice = selected_voice(db, runtime, Some(document_id));
+    let mut info = engine_for(runtime);
+    info.voice = voice.clone();
+    let mut session = NarrationSession::new(document_id, info);
+    session.set_voice(voice);
+    session.set_pronunciation_rules(pronunciation_rules(db)?);
     session.supply(page, text);
     runtime.install(session);
 
@@ -255,27 +555,30 @@ pub fn play(
     let backend = runtime.ensure_backend(&data_dir())?;
     runtime.ensure_player()?;
 
-    let cache = ChunkCache::new(db);
-    let produced = runtime
-        .with_session(|session| session.fill(&cache, backend.as_ref()))
-        .ok_or_else(|| AppError::NotFound(format!("no narration open for {document_id}")))??;
+    let voice = selected_voice(db, runtime, Some(document_id));
+    let mut info = engine_for(runtime);
+    info.voice = voice.clone();
+    runtime.with_session(|session| {
+        session.set_engine(info);
+        session.set_voice(voice);
+    });
 
-    let primed = runtime
-        .with_session(|session| session.primed())
-        .unwrap_or(false);
+    let produced = fill_unlocked(db, runtime, backend.as_ref())?;
+
+    let (primed, step, resume_elapsed) = runtime
+        .with_session(|session| (session.primed(), session.speed_step(), session.elapsed_ms()))
+        .unwrap_or((false, crate::tts::playback::DEFAULT_STEP, 0));
     if !primed {
         return Err(AppError::Tts(
             "there is nothing to read: no text has been supplied for this page yet".into(),
         ));
     }
 
+    let _ = runtime.with_player(|player| player.set_step(step));
     append_all(runtime, &produced, voice_shape(db))?;
     runtime.with_session(|session| session.play());
-    // The player is told to play as well as the session: a resume after a
-    // pause has to restart the sound, and the session alone only moves the
-    // state machine.
     let _ = runtime.with_player(|player| player.play());
-    runtime.reset_clock();
+    runtime.reset_clock_at(resume_elapsed);
 
     status(db, runtime, document_id)
 }
@@ -289,6 +592,9 @@ pub fn pause(
     validate_document_id(document_id)?;
     require_session(runtime, document_id)?;
 
+    if let Some(speed) = runtime.with_status(|s| s.status().speed) {
+        advance_if_finished(db, runtime, speed);
+    }
     runtime.with_session(|session| session.pause());
     let _ = runtime.with_player(|player| player.pause());
     runtime.stop_clock();
@@ -325,6 +631,13 @@ pub fn set_speed(
 ) -> AppResult<NarrationStatus> {
     validate_document_id(document_id)?;
     require_session(runtime, document_id)?;
+
+    if let Some(prev) = runtime.with_status(|s| (s.state(), s.status().speed)) {
+        if prev.0 == NarrationState::Playing {
+            let pitch = voice_shape(db).0.multiplier().max(f64::EPSILON);
+            runtime.commit_clock(prev.1 / pitch);
+        }
+    }
 
     let step = runtime
         .with_session(|session| session.set_speed_step(step_from_speed(speed)))
@@ -395,32 +708,22 @@ pub fn seek(
     status(db, runtime, document_id)
 }
 
-/// Discards and re-queues audio after a skip or a seek.
+/// Discards and re-queues audio after a skip, seek, or voice change.
 fn restream(db: &Database, runtime: &NarrationRuntime) -> AppResult<()> {
     let _ = runtime.with_player(|player| player.clear());
 
-    // Nothing has been synthesised yet, so there is nothing queued to discard
-    // and nothing to synthesise until the reader presses play.
     let Some(backend) = runtime.backend() else {
         runtime.reset_clock();
         return Ok(());
     };
 
-    let cache = ChunkCache::new(db);
-    let produced = runtime
-        .with_session(|session| session.fill(&cache, backend.as_ref()))
-        .ok_or_else(|| AppError::Other("the narration session disappeared".into()))??;
-
+    let produced = fill_unlocked(db, runtime, backend.as_ref())?;
     append_all(runtime, &produced, voice_shape(db))?;
     runtime.reset_clock();
     Ok(())
 }
 
 /// What the dock reads, and what scroll-following watches.
-///
-/// Also where the playhead moves: a chunk that has been sounding for its own
-/// measured duration is retired and the cursor advances. That is what makes
-/// "follow the narration" track the voice rather than a timer.
 pub fn status(
     db: &Database,
     runtime: &NarrationRuntime,
@@ -431,8 +734,6 @@ pub fn status(
     let Some(open) =
         runtime.with_status(|session| (session.document_id().to_string(), session.status()))
     else {
-        // Nothing loaded. The dock still renders, with an engine that says why
-        // it cannot play, rather than an error on every poll.
         return Ok(NarrationStatus::empty(engine_for(runtime)));
     };
     let (open_id, mut current) = open;
@@ -443,31 +744,32 @@ pub fn status(
     }
 
     if current.state == NarrationState::Playing {
-        advance_if_finished(runtime, current.speed);
+        advance_if_finished(db, runtime, current.speed);
         if let Some(advanced) = runtime.with_status(|session| session.status()) {
             current = advanced;
         }
         top_up(db, runtime)?;
     }
 
-    // The history is written from the same read the dock draws, so "what did
-    // I just listen to" and "what is the dock showing" cannot disagree.
     note_progress(db, document_id, &current)?;
 
     Ok(current)
 }
 
-/// Retires every chunk whose measured duration has passed.
-///
-/// The elapsed time is computed here from the runtime's clock and handed to the
-/// session as a number, which is what keeps the session free of `Instant` and
-/// therefore testable: a unit test drives [`NarrationSession::advance_past`] with
-/// a millisecond count instead of waiting for one.
-fn advance_if_finished(runtime: &NarrationRuntime, speed: f64) {
-    let elapsed = runtime.elapsed_ms(speed);
-    runtime.with_session(|session| {
+/// Retires every chunk whose measured duration has passed, dividing playback
+/// speed by `Pitch::multiplier()` so pitched resampling stays in sync with the
+/// highlight.
+fn advance_if_finished(db: &Database, runtime: &NarrationRuntime, speed: f64) {
+    let pitch = voice_shape(db).0.multiplier().max(f64::EPSILON);
+    let effective_rate = speed / pitch;
+    let elapsed = runtime.commit_clock(effective_rate);
+    let new_elapsed = runtime.with_session(|session| {
         session.advance_past(elapsed);
+        session.elapsed_ms()
     });
+    if let Some(offset) = new_elapsed {
+        runtime.set_clock_elapsed(offset);
+    }
 }
 
 /// Keeps the ring fed so the dock's buffered figure is a real measurement rather
@@ -476,17 +778,11 @@ fn top_up(db: &Database, runtime: &NarrationRuntime) -> AppResult<()> {
     let Some(backend) = runtime.backend() else {
         return Ok(());
     };
-    let cache = ChunkCache::new(db);
-    let produced = runtime
-        .with_session(|session| session.fill(&cache, backend.as_ref()))
-        .ok_or_else(|| AppError::Other("the narration session disappeared".into()))??;
+    let produced = fill_unlocked(db, runtime, backend.as_ref())?;
     append_all(runtime, &produced, voice_shape(db))
 }
 
 /// Whether the page is following the voice (features 300, 301).
-///
-/// The reader's answer, not the backend's: the dock shows it, and scrolling
-/// suspends it until they resume.
 pub fn is_following(runtime: &NarrationRuntime) -> bool {
     runtime
         .with_session(|session| session.state().is_active())
@@ -499,11 +795,6 @@ pub fn engine_info(runtime: &NarrationRuntime) -> EngineInfo {
 }
 
 /// Load the voice pack before reporting engine state to the dock.
-///
-/// The first `engine_info` call on a fresh app used to say "not loaded yet"
-/// even with a valid pack installed, because nothing had called
-/// `ensure_backend`. Loading here means the dock describes the machine, not
-/// the order in which the panels happened to mount.
 pub fn ensure_engine(runtime: &NarrationRuntime) -> EngineInfo {
     if runtime.backend().is_none() && runtime.backend_error().is_none() {
         let _ = runtime.ensure_backend(&data_dir());
@@ -752,7 +1043,7 @@ fn narrate(
     let (path, _title, _pages) = document_row(db, document_id)?;
     let texts = export::page_texts(&path)?;
     let rules = pronunciation_rules(db)?;
-    let voice = ChunkKey::DEFAULT_VOICE.to_string();
+    let voice = selected_voice(db, crate::tts::runtime(), Some(document_id));
 
     let mut samples: Vec<i16> = Vec::new();
     let mut sample_rate = ChunkKey::KOKORO_SAMPLE_RATE;
@@ -1200,33 +1491,51 @@ pub fn engine_self_test(db: &Database) -> AppResult<SelfTest> {
     let model_dir = data_dir().join(crate::tts::MODEL_SUBDIR);
     let mut test = engine_self_test_in(db, &model_dir)?;
     if test.available {
-        test.sample_ms = Some(measure_sentence_cost()?);
+        test.sample_ms = Some(measure_sentence_cost(db)?);
     }
     Ok(test)
 }
 
 /// The self-test without the measurement.
 ///
-/// The measurement loads the model and synthesises a sentence, which is slow
-/// and needs the weights. Everything else is a lookup, and this is the part
-/// that can be answered on any machine.
+/// Recognises either Paradee 8M (`voices/paradee`) or Kokoro 82M (`voices/kokoro`).
 pub fn engine_self_test_in(db: &Database, model_dir: &Path) -> AppResult<SelfTest> {
-    let model_path = model_dir.join(crate::tts::engine::KOKORO_MODEL_FILE);
-    let model_installed = model_path.is_file();
+    let kokoro_path = model_dir.join(crate::tts::engine::KOKORO_MODEL_FILE);
+    let kokoro_installed = kokoro_path.is_file();
+
+    let direct_paradee = model_dir.join(crate::tts::engine::PARADEE_MODEL_FILE);
+    let sibling_paradee = model_dir
+        .parent()
+        .map(|parent| {
+            parent
+                .join("paradee")
+                .join(crate::tts::engine::PARADEE_MODEL_FILE)
+        })
+        .unwrap_or_default();
+    let paradee_installed = direct_paradee.is_file() || sibling_paradee.is_file();
+    let model_installed = paradee_installed || kokoro_installed;
 
     let frontend = crate::tts::phonemizer::discover_espeak();
     let frontend_installed = frontend.is_ok();
 
     let info = crate::tts::runtime().engine_info();
+    let backend = if paradee_installed {
+        ChunkKey::PARADEE_ENGINE.to_string()
+    } else if kokoro_installed {
+        ChunkKey::DEFAULT_ENGINE.to_string()
+    } else {
+        info.backend
+    };
 
     let reason: Option<String> = match &frontend {
         Err(e) => Some(e.to_string()),
-        Ok(_) => crate::tts::engine::missing_model_reason(&model_path),
+        Ok(_) if model_installed => None,
+        Ok(_) => crate::tts::engine::missing_model_reason(&kokoro_path),
     };
 
     Ok(SelfTest {
         available: reason.is_none(),
-        backend: info.backend,
+        backend,
         provider: info.provider,
         model_installed,
         frontend_installed,
@@ -1237,12 +1546,13 @@ pub fn engine_self_test_in(db: &Database, model_dir: &Path) -> AppResult<SelfTes
 }
 
 /// How long one short sentence takes, in milliseconds.
-fn measure_sentence_cost() -> AppResult<u64> {
+fn measure_sentence_cost(db: &Database) -> AppResult<u64> {
     let backend = load_backend()?;
+    let voice = selected_voice(db, crate::tts::runtime(), None);
     let started = std::time::Instant::now();
     let _ = backend.synthesize(&SynthesisRequest {
         text: "The quick brown fox jumps over the lazy dog.".to_string(),
-        voice: ChunkKey::DEFAULT_VOICE.to_string(),
+        voice,
         speed: 1.0,
     })?;
     Ok(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX))
@@ -1251,11 +1561,6 @@ fn measure_sentence_cost() -> AppResult<u64> {
 // ── Reading a selection ─────────────────────────────────────────────────
 
 /// Reads the reader's selection aloud (feature 272).
-///
-/// The selection is narrated on its own: the passage the reader chose, and
-/// nothing else. The page highlight is dropped rather than misapplied — the
-/// span of a selection is an offset into the selection, not into the page, and
-/// a highlight at the wrong offsets looks exactly like a working one.
 pub fn read_selection(
     db: &Database,
     runtime: &NarrationRuntime,
@@ -1273,25 +1578,36 @@ pub fn read_selection(
     }
 
     runtime.unload();
-    let mut session = NarrationSession::new(document_id, engine_for(runtime));
+    let voice = selected_voice(db, runtime, Some(document_id));
+    let mut info = engine_for(runtime);
+    info.voice = voice.clone();
+    let mut session = NarrationSession::new(document_id, info);
+    session.set_voice(voice.clone());
+    session.set_pronunciation_rules(pronunciation_rules(db)?);
     session.supply(page, text);
     runtime.install(session);
 
     let backend = runtime.ensure_backend(&data_dir())?;
     runtime.ensure_player()?;
 
-    let cache = ChunkCache::new(db);
-    let produced = runtime
-        .with_session(|session| session.fill(&cache, backend.as_ref()))
-        .ok_or_else(|| AppError::Other("the narration session disappeared".into()))??;
+    let mut updated_info = engine_for(runtime);
+    updated_info.voice = voice;
+    runtime.with_session(|session| session.set_engine(updated_info));
+
+    let produced = fill_unlocked(db, runtime, backend.as_ref())?;
     if produced.is_empty() {
         return Err(AppError::Tts(
             "the selection produced no audio to read".into(),
         ));
     }
 
+    let step = runtime
+        .with_status(|session| session.speed_step())
+        .unwrap_or(crate::tts::playback::DEFAULT_STEP);
+    let _ = runtime.with_player(|player| player.set_step(step));
     append_all(runtime, &produced, voice_shape(db))?;
     runtime.with_session(|session| session.play());
+    let _ = runtime.with_player(|player| player.play());
     runtime.reset_clock();
 
     let mut current = status(db, runtime, document_id)?;
@@ -1380,7 +1696,11 @@ mod tests {
     fn an_unavailable_engine_reports_why_rather_than_only_that_it_is() {
         let runtime = NarrationRuntime::default();
         let info = engine_info(&runtime);
-        assert_eq!(info.backend, "kokoro-82m");
+        assert!(
+            info.backend == ChunkKey::DEFAULT_ENGINE || info.backend == ChunkKey::PARADEE_ENGINE,
+            "unexpected backend: {}",
+            info.backend
+        );
         assert_eq!(info.provider, "cpu", "CPU is the default provider");
         assert!(!info.available);
         assert!(
@@ -1449,7 +1769,7 @@ mod tests {
         runtime.install(session);
 
         runtime.stop_clock();
-        advance_if_finished(&runtime, 1.0);
+        advance_if_finished(&db, &runtime, 1.0);
 
         assert_eq!(
             runtime.with_status(|s| s.cursor()).unwrap(),

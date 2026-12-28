@@ -1196,6 +1196,10 @@ impl NarrationState {
 /// `reason` is the visible degradation. When the Kokoro weights or the text
 /// frontend are missing, the dock says *why* rather than showing a play button
 /// that produces no sound and no error.
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EngineInfo {
     /// Whether synthesis will produce audio at all.
@@ -1210,6 +1214,9 @@ pub struct EngineInfo {
     pub voice: String,
     /// Why read-aloud is unavailable, when it is.
     pub reason: Option<String>,
+    /// Whether a local audio output device is known to be available.
+    #[serde(default = "default_true", rename = "audioDeviceAvailable")]
+    pub audio_device_available: bool,
 }
 
 impl EngineInfo {
@@ -1222,6 +1229,7 @@ impl EngineInfo {
             sample_rate: 24_000,
             voice: String::new(),
             reason: Some(reason.to_string()),
+            audio_device_available: true,
         }
     }
 }

@@ -2097,11 +2097,19 @@ pub fn merge_duplicates(db: &Database, keep_id: &str, remove_ids: &[String]) -> 
             std::iter::once(keep_id.to_string()).chain(remove_ids.iter().cloned()),
         ),
     )?;
+    // Re-point saved words without colliding on (lemma, language, document_id, page_number);
+    // drop any loser rows that already exist on the keeper (or an earlier-moved loser).
     tx.execute(
-        &format!("UPDATE saved_words SET document_id = ?1 WHERE document_id IN ({placeholders})"),
+        &format!(
+            "UPDATE OR IGNORE saved_words SET document_id = ?1 WHERE document_id IN ({placeholders})"
+        ),
         rusqlite::params_from_iter(
             std::iter::once(keep_id.to_string()).chain(remove_ids.iter().cloned()),
         ),
+    )?;
+    tx.execute(
+        &format!("DELETE FROM saved_words WHERE document_id IN ({placeholders})"),
+        rusqlite::params_from_iter(remove_ids.iter().cloned()),
     )?;
     tx.execute(
         &format!("UPDATE notes SET document_id = ?1 WHERE document_id IN ({placeholders})"),

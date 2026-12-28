@@ -312,6 +312,16 @@ pub fn parse_papyrus_uri(uri: &str) -> PapyrusUri {
         };
     };
 
+    let is_drive_relative = file.len() >= 2
+        && file.as_bytes()[0].is_ascii_alphabetic()
+        && file.as_bytes()[1] == b':'
+        && !matches!(file.as_bytes().get(2), Some(b'\\') | Some(b'/'));
+    if file.contains('\0') || file.contains('\\') || is_drive_relative {
+        return PapyrusUri::Unknown {
+            reason: format!("the link's path {file:?} contains disallowed path syntax"),
+        };
+    }
+
     let path = PathBuf::from(&file);
     if path.components().any(|c| c == Component::ParentDir) {
         return PapyrusUri::Unknown {
@@ -332,16 +342,19 @@ pub fn parse_papyrus_uri(uri: &str) -> PapyrusUri {
 /// Parses a `papyrus://` link and refuses anything outside `allowed`.
 ///
 /// `allowed` holds the folders and files a link may name: the app's own data
-/// directory, and the documents already in the reader's library. The check is
-/// component-wise, so `/library` does not match `/library-evil`, and a path
-/// that merely *starts with the same characters* as an allowed file does not
-/// match it either.
+/// directory, and the documents already in the reader's library. Canonicalises
+/// paths when they exist on disk so symlinks cannot escape allowed roots.
 pub fn parse_papyrus_uri_within(uri: &str, allowed: &[PathBuf]) -> PapyrusUri {
     match parse_papyrus_uri(uri) {
         PapyrusUri::Unknown { reason } => PapyrusUri::Unknown { reason },
         PapyrusUri::OpenDocument { path } => {
-            if allowed.iter().any(|root| path.starts_with(root)) {
-                PapyrusUri::OpenDocument { path }
+            let candidate = canonical_or_self(&path);
+            let inside = allowed.iter().any(|root| {
+                let norm_root = canonical_or_self(root);
+                candidate.starts_with(&norm_root)
+            });
+            if inside {
+                PapyrusUri::OpenDocument { path: candidate }
             } else {
                 PapyrusUri::Unknown {
                     reason: format!(
@@ -352,6 +365,10 @@ pub fn parse_papyrus_uri_within(uri: &str, allowed: &[PathBuf]) -> PapyrusUri {
             }
         }
     }
+}
+
+fn canonical_or_self(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// The paths a `papyrus://` link is allowed to name.
@@ -394,7 +411,7 @@ pub fn resolve_data_dir() -> PathBuf {
 /// Delegates rather than re-deriving: three copies of this derivation already
 /// exist and a fourth would be a fourth place to forget.
 pub fn standard_data_dir() -> PathBuf {
-    crate::services::model_store::data_dir()
+    crate::services::model_store::platform_data_dir()
 }
 
 /// The folder the executable is in, when the platform can say.
@@ -837,19 +854,41 @@ pub fn parse_log_line(line: &str) -> Option<LogEntry> {
 ///
 /// The entries come back oldest first and the newest `limit` are kept, so a
 /// log viewer reads like a terminal.
+/// Maximum size of `papyrus.log` before rotating to `papyrus.log.1`.
+const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
+/// Maximum bytes read from the tail of `papyrus.log` per call.
+const MAX_LOG_READ_BYTES: u64 = 1024 * 1024;
+
 pub fn log_entries(
     data_dir: &Path,
     level: Option<LogLevel>,
     limit: usize,
 ) -> AppResult<Vec<LogEntry>> {
+    use std::io::{Read, Seek, SeekFrom};
+
     let path = log_file_path(data_dir);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
+    let mut file = match std::fs::File::open(&path) {
+        Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e.into()),
     };
 
-    let mut entries: Vec<LogEntry> = text.lines().filter_map(parse_log_line).collect();
+    let file_len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let skip_first_partial = file_len > MAX_LOG_READ_BYTES;
+    if skip_first_partial {
+        let start = file_len - MAX_LOG_READ_BYTES;
+        file.seek(SeekFrom::Start(start))?;
+    }
+    let mut buf = Vec::new();
+    file.take(MAX_LOG_READ_BYTES).read_to_end(&mut buf)?;
+    let text = String::from_utf8_lossy(&buf);
+
+    let lines = text.lines();
+    let mut entries: Vec<LogEntry> = if skip_first_partial {
+        lines.skip(1).filter_map(parse_log_line).collect()
+    } else {
+        lines.filter_map(parse_log_line).collect()
+    };
     if let Some(floor) = level {
         entries.retain(|entry| entry.level >= floor);
     }
@@ -860,9 +899,37 @@ pub fn log_entries(
     Ok(entries)
 }
 
-/// Writes the app's log to a file, so the reader can read it in the app.
+/// Writes the app's log to a file with size-capped rotation.
 struct FileLogger {
-    file: Mutex<std::fs::File>,
+    path: PathBuf,
+    file: Mutex<(std::fs::File, u64)>,
+}
+
+impl FileLogger {
+    fn rotated_path(path: &Path) -> PathBuf {
+        let name = path
+            .file_name()
+            .map(|n| format!("{}.1", n.to_string_lossy()))
+            .unwrap_or_else(|| "papyrus.log.1".to_string());
+        path.with_file_name(name)
+    }
+
+    fn rotate_if_needed(&self, state: &mut (std::fs::File, u64), next_len: u64) {
+        if state.1.saturating_add(next_len) <= MAX_LOG_BYTES {
+            return;
+        }
+        let backup = Self::rotated_path(&self.path);
+        let _ = std::fs::remove_file(&backup);
+        let _ = std::fs::rename(&self.path, &backup);
+        if let Ok(fresh) = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&self.path)
+        {
+            *state = (fresh, 0);
+        }
+    }
 }
 
 impl log::Log for FileLogger {
@@ -875,22 +942,25 @@ impl log::Log for FileLogger {
             return;
         }
         let line = format!(
-            "{}|{}|{}|{}",
+            "{}|{}|{}|{}\n",
             Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             record.level(),
             record.target(),
             record.args()
         );
-        if let Ok(mut file) = self.file.lock() {
+        if let Ok(mut state) = self.file.lock() {
+            self.rotate_if_needed(&mut state, line.len() as u64);
             use std::io::Write;
-            let _ = writeln!(file, "{line}");
+            if state.0.write_all(line.as_bytes()).is_ok() {
+                state.1 = state.1.saturating_add(line.len() as u64);
+            }
         }
     }
 
     fn flush(&self) {
-        if let Ok(mut file) = self.file.lock() {
+        if let Ok(mut state) = self.file.lock() {
             use std::io::Write;
-            let _ = file.flush();
+            let _ = state.0.flush();
         }
     }
 }
@@ -913,8 +983,10 @@ pub fn init_logging(data_dir: &Path) -> bool {
     else {
         return false;
     };
+    let size = file.metadata().map(|m| m.len()).unwrap_or(0);
     let logger = FileLogger {
-        file: Mutex::new(file),
+        path,
+        file: Mutex::new((file, size)),
     };
     if log::set_boxed_logger(Box::new(logger)).is_err() {
         // Another logger is already installed. Not an error: the app is
@@ -1157,18 +1229,28 @@ pub fn backup_is_due(newest: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool 
 
 /// Starts the thread that takes the weekly backup.
 ///
-/// The thread wakes once an hour, asks whether a backup is due, and takes one
-/// when it is. It holds no lock while it sleeps, and it does nothing at all
-/// when the newest backup is recent.
+/// The thread checks shortly after startup so a long-overdue backup does not
+/// have to wait a full hour, then wakes once an hour, asks whether a backup is
+/// due, and takes one when it is. It holds no lock while it sleeps, and it does
+/// nothing at all when the newest backup is recent.
 pub fn start_backup_scheduler(db: Database, data_dir: PathBuf, keep: usize) {
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(3600));
-        let due = match crate::services::backup::list_backups(&data_dir) {
-            Ok(backups) => backup_is_due(backups.first().map(|b| b.created_at), Utc::now()),
-            Err(_) => false,
-        };
-        if due {
-            let _ = crate::services::backup::backup(&db, &data_dir, keep);
+    std::thread::spawn(move || {
+        let mut initial_wait = Duration::from_secs(30);
+        loop {
+            std::thread::sleep(initial_wait);
+            initial_wait = Duration::from_secs(3600);
+            let due = match crate::services::backup::list_backups(&data_dir) {
+                Ok(backups) => backup_is_due(backups.first().map(|b| b.created_at), Utc::now()),
+                Err(err) => {
+                    log::warn!("backup scheduler failed to list backups: {err}");
+                    false
+                }
+            };
+            if due {
+                if let Err(err) = crate::services::backup::backup(&db, &data_dir, keep) {
+                    log::warn!("backup scheduler failed to create backup: {err}");
+                }
+            }
         }
     });
 }

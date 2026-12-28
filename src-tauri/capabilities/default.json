@@ -29,8 +29,16 @@
 
     {
       "identifier": "fs:scope",
-      "description": "A document reader must be able to read files the user explicitly picked, which may be anywhere on disk, and to write the one file the user named in the save dialog. The write permission is scoped to a single chosen path by the plugin; there is no create or delete permission, so this cannot modify or remove a user's files. Narrow this to $HOME/** plus the user's document directories if a stricter posture is wanted.",
-      "allow": [{ "path": "**" }]
+      "description": "Allow reading user-chosen PDFs and writing exported files within standard user and app directories.",
+      "allow": [
+        { "path": "$HOME/**" },
+        { "path": "$DESKTOP/**" },
+        { "path": "$DOCUMENT/**" },
+        { "path": "$DOWNLOAD/**" },
+        { "path": "$APPDATA/**" },
+        { "path": "$LOCALDATA/**" },
+        { "path": "$TEMP/**" }
+      ]
     },
 
     "shell:allow-open"

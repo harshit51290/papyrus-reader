@@ -7,7 +7,6 @@
 //! on Android: the phone owner confirms that install, and the app says so.
 
 use std::path::Path;
-use std::process::Command;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -66,18 +65,21 @@ pub fn save_update(
             "{file_name:?} is not a safe release asset name"
         )));
     }
-    if let Some(expected) = expected_sha256 {
-        let expected = expected.trim().to_ascii_lowercase();
-        if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err(AppError::InvalidArgument(
-                "the release checksum is not a sha256 hex string".to_string(),
-            ));
-        }
-        if sha256_hex(bytes) != expected {
-            return Err(AppError::InvalidArgument(
-                "the downloaded asset does not match its published checksum".to_string(),
-            ));
-        }
+    let expected = expected_sha256.ok_or_else(|| {
+        AppError::InvalidArgument(
+            "a published sha256 checksum is required to save an update asset".to_string(),
+        )
+    })?;
+    let expected = expected.trim().to_ascii_lowercase();
+    if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(AppError::InvalidArgument(
+            "the release checksum is not a sha256 hex string".to_string(),
+        ));
+    }
+    if sha256_hex(bytes) != expected {
+        return Err(AppError::InvalidArgument(
+            "the downloaded asset does not match its published checksum".to_string(),
+        ));
     }
     let directory = data_dir.join(UPDATE_SUBDIR);
     std::fs::create_dir_all(&directory)?;
@@ -89,40 +91,66 @@ pub fn save_update(
     })
 }
 
-/// Launch a saved Windows installer quietly.
+/// Launch a saved Windows installer strictly confined to `data_dir/updates`.
 ///
 /// Other platforms return a clear refusal: a webview cannot install an APK on
-/// Android, and a macOS installer needs a different workflow. Reporting that
-/// is better than pretending the update succeeded.
-pub fn install_update(path: &str) -> AppResult<()> {
-    let file = Path::new(path);
+/// Android, and a macOS installer needs a different workflow.
+pub fn install_update_in(path: &str, data_dir: &Path) -> AppResult<()> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() || trimmed.contains('\0') {
+        return Err(AppError::InvalidArgument(
+            "the saved update path is invalid".to_string(),
+        ));
+    }
+    let file = Path::new(trimmed);
     if !file.is_file() {
         return Err(AppError::InvalidArgument(
             "the saved update asset no longer exists".to_string(),
         ));
     }
+    let updates_dir = data_dir.join(UPDATE_SUBDIR);
+    let canon_dir = updates_dir.canonicalize().map_err(|_| {
+        AppError::InvalidArgument("the updates directory does not exist".to_string())
+    })?;
+    let canon_file = file.canonicalize().map_err(|_| {
+        AppError::InvalidArgument("the saved update asset could not be resolved".to_string())
+    })?;
+    if !canon_file.starts_with(&canon_dir) {
+        return Err(AppError::InvalidArgument(
+            "only an update asset saved inside the app updates directory can be installed"
+                .to_string(),
+        ));
+    }
     #[cfg(target_os = "windows")]
     {
-        let name = file
+        let name = canon_file
             .file_name()
             .and_then(|value| value.to_str())
             .unwrap_or("");
-        if !valid_asset_name(name) || !(name.ends_with(".msi") || name.ends_with(".exe")) {
+        let lower = name.to_ascii_lowercase();
+        if !valid_asset_name(name) || !(lower.ends_with(".msi") || lower.ends_with(".exe")) {
             return Err(AppError::InvalidArgument(
                 "only a saved Windows installer can be launched automatically".to_string(),
             ));
         }
-        Command::new(file).args(["/quiet", "/norestart"]).spawn()?;
+        std::process::Command::new(&canon_file)
+            .args(["/quiet", "/norestart"])
+            .spawn()?;
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = Command::new(path);
+        let _ = canon_file;
         Err(AppError::InvalidArgument(
             "automatic install is available on Windows; open the download page on this platform"
                 .to_string(),
         ))
     }
+}
+
+/// Convenience wrapper using the active application data directory.
+pub fn install_update(path: &str) -> AppResult<()> {
+    install_update_in(path, &crate::services::system::resolve_data_dir())
 }
 
 #[cfg(test)]
@@ -169,16 +197,24 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_checksum_mismatch_and_an_unsafe_name() {
+    fn refuses_a_checksum_mismatch_missing_checksum_and_unsafe_name() {
         let dir = temp_dir("refuse");
         assert!(save_update(&dir, "app.msi", b"x", Some(&"0".repeat(64))).is_err());
+        assert!(save_update(&dir, "app.msi", b"x", None).is_err());
         assert!(save_update(&dir, "../app.msi", b"x", None).is_err());
         assert!(save_update(&dir, "app.msi", b"x", Some("nope")).is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn refuses_to_launch_a_missing_asset() {
+    fn refuses_to_launch_a_missing_or_outside_asset() {
         assert!(install_update("C:\\definitely\\missing\\app.msi").is_err());
+        let dir = temp_dir("confine");
+        std::fs::create_dir_all(dir.join(UPDATE_SUBDIR)).unwrap();
+        let outside = dir.join("outside.msi");
+        std::fs::write(&outside, b"x").unwrap();
+        let err = install_update_in(outside.to_str().unwrap(), &dir).unwrap_err();
+        assert!(err.to_string().contains("updates directory"), "{err}");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -177,3 +177,61 @@ fn an_unknown_voice_is_refused_by_name() {
         "the error names the refusal, got {message}"
     );
 }
+
+#[test]
+#[ignore = "needs the Paradee weights and eSpeak NG; run with --ignored"]
+fn paradee_uses_single_bos_eos_padding_and_distinguishes_us_gb_phonemes() {
+    use papyrus_reader_lib::tts::engine::{
+        frame_paradee_ids, ChunkKey, PARADEE_MAX_TOKENS, PARADEE_PAD,
+    };
+    use papyrus_reader_lib::tts::phonemizer::{EspeakPhonemizer, Vocabulary};
+    use papyrus_reader_lib::tts::Phonemizer;
+
+    let dir = model_dir();
+    if !dir.join(PARADEE_MODEL_FILE).is_file() {
+        eprintln!("skipped: no Paradee pack at {}", dir.display());
+        return;
+    }
+    let Ok(espeak) = discover_espeak() else {
+        eprintln!("skipped: eSpeak NG is not installed on this machine");
+        return;
+    };
+
+    let vocab = Vocabulary::load(&dir).expect("tokenizer loads");
+    let us = EspeakPhonemizer::new(espeak.clone(), "en-us", vocab.clone());
+    let gb = EspeakPhonemizer::new(espeak, "en-gb", vocab);
+
+    let us_ids = us.phonemes("schedule tomato").expect("en-us phonemes");
+    let gb_ids = gb.phonemes("schedule tomato").expect("en-gb phonemes");
+
+    assert_ne!(
+        us_ids, gb_ids,
+        "en-us and en-gb must produce distinct phonemes for schedule/tomato"
+    );
+    assert_eq!(us_ids.first(), Some(&PARADEE_PAD));
+    assert_eq!(us_ids.last(), Some(&PARADEE_PAD));
+    assert_ne!(
+        us_ids.get(1),
+        Some(&PARADEE_PAD),
+        "must not double-pad leading 0"
+    );
+    assert_ne!(
+        us_ids.get(us_ids.len().saturating_sub(2)),
+        Some(&PARADEE_PAD),
+        "must not double-pad trailing 0"
+    );
+
+    let framed = frame_paradee_ids(&us_ids).expect("framing succeeds");
+    assert_eq!(
+        framed, us_ids,
+        "Paradee input tensor must be [0, ...ids..., 0]"
+    );
+    assert!(framed.len() <= PARADEE_MAX_TOKENS);
+
+    // Cache key separation across engines and quantized speeds
+    let k_paradee_1x = ChunkKey::for_synthesis("d1", 1, 0, "af_heart", "paradee-8m", 20);
+    let k_kokoro_1x = ChunkKey::for_synthesis("d1", 1, 0, "af_heart", "kokoro-82m", 20);
+    let k_paradee_15x = ChunkKey::for_synthesis("d1", 1, 0, "af_heart", "paradee-8m", 30);
+    assert_ne!(k_paradee_1x.id(), k_kokoro_1x.id());
+    assert_ne!(k_paradee_1x.id(), k_paradee_15x.id());
+}

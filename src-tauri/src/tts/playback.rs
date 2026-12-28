@@ -160,6 +160,29 @@ impl Player {
         Ok(())
     }
 
+    /// Plays a short standalone buffer without disturbing the narration queue.
+    pub fn play_oneshot(&self, audio: &crate::tts::engine::AudioBuffer) -> AppResult<()> {
+        if audio.samples.is_empty() {
+            return Err(AppError::Tts("refusing to play empty audio".into()));
+        }
+        let config = self._stream.config();
+        let samples: Vec<f32> = audio
+            .samples
+            .iter()
+            .map(|s| f32::from(*s) / f32::from(i16::MAX))
+            .collect();
+        let source = UniformSourceIterator::new(
+            SamplesBuffer::new(audio.channels, audio.sample_rate, samples),
+            config.channel_count(),
+            config.sample_rate(),
+        );
+        let sink = Sink::connect_new(self._stream.mixer());
+        sink.append(source);
+        sink.play();
+        sink.detach();
+        Ok(())
+    }
+
     /// Resumes or starts playback.
     pub fn play(&self) {
         self.sink.play();

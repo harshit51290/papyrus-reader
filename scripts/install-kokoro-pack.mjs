@@ -54,8 +54,16 @@ const MANIFEST_PATH = join(ROOT, 'src-tauri', 'assets', 'kokoro-manifest.json');
 
 /** Where the app keeps its data, per platform. Mirrors `lib.rs::data_dir`. */
 function defaultDataDir() {
-  const home = process.env.APPDATA || process.env.HOME || process.cwd();
-  return join(home, 'com.papyrus.reader');
+  if (process.platform === 'win32') {
+    const base = process.env.APPDATA || process.env.USERPROFILE || process.cwd();
+    return join(base, 'com.papyrus.reader');
+  }
+  if (process.platform === 'darwin') {
+    const home = process.env.HOME || process.cwd();
+    return join(home, 'Library', 'Application Support', 'com.papyrus.reader');
+  }
+  const base = process.env.XDG_DATA_HOME || join(process.env.HOME || process.cwd(), '.local', 'share');
+  return join(base, 'com.papyrus.reader');
 }
 
 /** The engine's model directory, relative to the data directory. */
@@ -147,13 +155,17 @@ async function download({ url, size, sha256 }, target) {
   await pipeline(body, out);
 
   const actual = hash.digest('hex');
+  if (received < size) {
+    // Leave the partial: the next run resumes from it.
+    throw new Error(`${target} is ${received} bytes, the manifest says ${size} (run again to resume)`);
+  }
+  if (received > size) {
+    await rm(partial, { force: true });
+    throw new Error(`${target} is ${received} bytes, expected ${size} (discarded)`);
+  }
   if (actual !== sha256) {
     await rm(partial, { force: true });
     throw new Error(`${target} did not match its checksum (expected ${sha256}, got ${actual})`);
-  }
-  if (received !== size) {
-    // Leave the partial: the next run resumes from it.
-    throw new Error(`${target} is ${received} bytes, the manifest says ${size}`);
   }
 
   await rename(partial, target);
