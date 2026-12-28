@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
-  Activity,
   ChevronLeft,
   ChevronRight,
   Gauge,
@@ -9,10 +8,11 @@ import {
   Pause,
   Play,
   Repeat,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useNarration } from '@/store/narration';
-import { engineDisplayName, isTauri, voiceAccentLabel } from '@/lib/narration';
+import { isTauri, plainNarrationMessage, voiceAccentLabel } from '@/lib/narration';
 import { KnownWordsText } from '@/components/KnownWordsText';
 import {
   neighbourSpeed,
@@ -165,12 +165,12 @@ export function NarrationOverlay({
         if (cancelled) return;
         setSelfTest(parsed);
         setSelfTestError(
-          parsed === null ? 'the engine sent a description this app cannot read' : null,
+          parsed === null ? 'We could not check the voice just now. Please try again.' : null,
         );
-      } catch (failure) {
+      } catch {
         if (cancelled) return;
         setSelfTest(null);
-        setSelfTestError(failure instanceof Error ? failure.message : String(failure));
+        setSelfTestError('We could not check the voice just now. Please try again.');
       }
     })();
     return () => {
@@ -269,13 +269,17 @@ export function NarrationOverlay({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Narration"
+      aria-label="Listen"
       className="fixed inset-0 z-50 flex flex-col bg-surface text-foreground"
     >
       <header className="flex items-center gap-3 border-b border-border px-6 py-3">
-        <h2 className="text-sm font-medium">Narration</h2>
+        <h2 className="text-sm font-medium">Listen</h2>
         <span className="text-xs text-muted-foreground">
-          {status.document_id === '' ? 'Nothing is loaded' : `page ${status.page}`}
+          {status.document_id === ''
+            ? 'Nothing open yet'
+            : status.page > 0
+              ? `Page ${status.page}`
+              : 'No page yet'}
         </span>
         <button
           type="button"
@@ -291,7 +295,11 @@ export function NarrationOverlay({
         {/* The sentence being read. */}
         <section aria-label="The sentence being read" className="text-center">
           <p className="text-2xl leading-relaxed">
-            {status.text === '' ? 'Nothing is being read.' : <KnownWordsText text={status.text} />}
+            {status.text === '' ? (
+              'Press Play to hear this page read aloud.'
+            ) : (
+              <KnownWordsText text={status.text} />
+            )}
           </p>
         </section>
 
@@ -381,19 +389,12 @@ export function NarrationOverlay({
               >
                 {voices.map((voice) => (
                   <option key={voice.id} value={voice.id} disabled={!voice.installed}>
-                    {voice.name} ({voiceAccentLabel(voice.accent)} ·{' '}
-                    {engineDisplayName(voice.engine)})
-                    {voice.installed ? '' : ' — not installed'}
+                    {voice.name} ({voiceAccentLabel(voice.accent)})
+                    {voice.installed ? '' : ' — not yet'}
                   </option>
                 ))}
               </select>
             </label>
-          )}
-
-          {status.engine.available && (
-            <span className="rounded bg-accent/10 px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-accent">
-              {engineDisplayName(status.engine.backend)}
-            </span>
           )}
 
           {isTauri() && !paradeeInstalled && (
@@ -403,20 +404,26 @@ export function NarrationOverlay({
               disabled={installingParadee}
               className="rounded-md border border-accent px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent/10 disabled:opacity-50"
             >
-              {installingParadee ? 'Installing Paradee 1.2…' : 'Install Paradee 1.2 (8.5 MB)'}
+              {installingParadee ? 'Adding the voice…' : 'Add the voice (8.5 MB)'}
             </button>
           )}
         </section>
 
         {/* The queue. */}
-        <section aria-label="Still to come" className="rounded-lg border border-border">
+        <section aria-label="Coming up next" className="rounded-lg border border-border">
           <h3 className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
             <ListOrdered className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
-            Still to come — {queue.length} {queue.length === 1 ? 'sentence' : 'sentences'}
+            Coming up next
+            {queue.length > 0 && (
+              <>
+                {' '}
+                · {queue.length} {queue.length === 1 ? 'sentence' : 'sentences'}
+              </>
+            )}
           </h3>
           {queue.length === 0 ? (
             <p className="px-3 py-3 text-sm text-muted-foreground">
-              Nothing is queued. Supply the page to the narrator first.
+              Nothing is lined up yet. Press Play and this page will read from the start.
             </p>
           ) : (
             <ol className="divide-y divide-border">
@@ -455,11 +462,11 @@ export function NarrationOverlay({
           </section>
         )}
 
-        {/* The engine. */}
-        <section aria-label="The speech engine" className="rounded-lg border border-border p-3">
+        {/* About the voice, in plain words. */}
+        <section aria-label="About the voice" className="rounded-lg border border-border p-3">
           <h3 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            <Activity className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
-            The speech engine
+            <Volume2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
+            About the voice
           </h3>
           {selfTestError !== null && (
             <p role="status" className="mt-2 text-xs text-muted-foreground">
@@ -467,31 +474,22 @@ export function NarrationOverlay({
             </p>
           )}
           {selfTest !== null && (
-            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
-              <Fact label="Backend" value={selfTest.backend} />
-              <Fact label="Provider" value={selfTest.provider} />
-              <Fact label="Model" value={selfTest.model_installed ? 'installed' : 'missing'} />
-              <Fact
-                label="Text frontend"
-                value={selfTest.frontend_installed ? 'installed' : 'missing'}
-              />
-              <Fact
-                label="One sentence"
-                value={selfTest.sample_ms === null ? 'not measured' : `${selfTest.sample_ms} ms`}
-              />
-              <Fact label="Cached sentences" value={`${selfTest.cache_chunks}`} />
-            </dl>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {selfTest.model_installed
+                ? 'The voice is installed and ready. Press Play to listen.'
+                : 'The voice is not installed yet. Tap “Add the voice” and it will download once.'}
+            </p>
           )}
           {selfTest !== null && selfTest.reason !== null && (
             <p role="status" className="mt-2 text-xs text-muted-foreground">
-              {selfTest.reason}
+              {plainNarrationMessage(selfTest.reason)}
             </p>
           )}
         </section>
 
         {error !== null && (
           <p role="alert" className="text-sm text-destructive">
-            {error}
+            {plainNarrationMessage(error)}
           </p>
         )}
       </div>
@@ -521,16 +519,6 @@ function Waveform({ bars, label }: { bars: readonly number[]; label: string }) {
           style={{ height: `${Math.max(2, Math.round(level * 100))}%` }}
         />
       ))}
-    </div>
-  );
-}
-
-/** One labelled fact, with its value. */
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="tabular-nums">{value}</dd>
     </div>
   );
 }

@@ -31,8 +31,8 @@ describe('WelcomeScreen', () => {
   it('explains what the voice pack is', () => {
     render(<WelcomeScreen />);
     expect(screen.getByRole('heading', { name: /what the voice pack is/i })).toBeInTheDocument();
-    expect(screen.getByText(/It is about 120 MB/)).toBeInTheDocument();
-    expect(screen.getByText(/downloaded once/i)).toBeInTheDocument();
+    expect(screen.getByText(/only about 8\.5 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/downloads once/i)).toBeInTheDocument();
   });
 
   it('gives the hardware requirements as a table', () => {
@@ -42,16 +42,16 @@ describe('WelcomeScreen', () => {
 
     // Every row says what the reader wants to do and what it needs.
     expect(screen.getByText('Read, search and annotate')).toBeInTheDocument();
-    expect(screen.getByText(/2 GB of memory/)).toBeInTheDocument();
+    expect(screen.getByText(/Any computer from the last ten years/)).toBeInTheDocument();
     expect(screen.getByText('Hear the document read aloud')).toBeInTheDocument();
     expect(screen.getByText(/4 GB of memory/)).toBeInTheDocument();
-    expect(screen.getByText('Hear it read aloud on a graphics card')).toBeInTheDocument();
-    expect(screen.getByText(/8 GB of memory/)).toBeInTheDocument();
+    expect(screen.getByText('Hear it even more smoothly')).toBeInTheDocument();
+    expect(screen.getByText(/gaming graphics card/)).toBeInTheDocument();
   });
 
   it('says the table is not a measurement of the reader’s machine', () => {
     render(<WelcomeScreen />);
-    expect(screen.getByText(/not a reading of your computer/i)).toBeInTheDocument();
+    expect(screen.getByText(/never checks your computer/i)).toBeInTheDocument();
   });
 
   it('lets the reader start reading', async () => {

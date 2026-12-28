@@ -16,6 +16,7 @@ import { WelcomeScreen } from '@/components/WelcomeScreen';
 import { ExportPanel } from '@/components/ExportPanel';
 import { ChromeReveal } from '@/components/StatusBar';
 import { RecentFiles } from '@/components/RecentFiles';
+import { UpdateDialog } from '@/components/UpdateDialog';
 import { AnalysisPanel } from '@/components/AnalysisPanel';
 import { ExportFormatsPanel } from '@/components/ExportFormatsPanel';
 import { useLayoutMode } from '@/lib/mobileLayout';
@@ -78,7 +79,7 @@ export default function App() {
   const [recentDismissed, setRecentDismissed] = useState(false);
   const [windowDragging, setWindowDragging] = useState(false);
 
-  useAutoUpdate();
+  const updateCheck = useAutoUpdate();
 
   useEffect(() => {
     applyThemeToDocument(density);
@@ -291,9 +292,7 @@ export default function App() {
       {/* Horizontal panes row: Left Sidebar + Main Workspace + Docked Right Panels */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {(compact || showDesktopSidebar) && (
-          <Sidebar
-            onRequestClose={compact ? () => setMobileSidebarOpen(false) : undefined}
-          />
+          <Sidebar onRequestClose={compact ? () => setMobileSidebarOpen(false) : undefined} />
         )}
 
         {!compact && !sidebarOpen && (
@@ -434,6 +433,18 @@ export default function App() {
       )}
 
       <CommandPalette />
+
+      {updateCheck.pending !== null && (
+        <UpdateDialog
+          manifest={updateCheck.pending}
+          currentVersion={updateCheck.currentVersion}
+          platform={updateCheck.platform}
+          busy={updateCheck.busy}
+          error={updateCheck.error}
+          onUpdate={updateCheck.updateNow}
+          onLater={updateCheck.dismiss}
+        />
+      )}
 
       <Toaster
         position="bottom-center"

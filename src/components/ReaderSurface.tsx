@@ -489,10 +489,7 @@ export function ReaderSurface() {
     useReader.setState({ pageCount: count });
   }, []);
 
-  const pageMap: TextMap = useMemo(
-    () => pageMaps.get(page) ?? { kind: 'empty' },
-    [pageMaps, page],
-  );
+  const pageMap: TextMap = useMemo(() => pageMaps.get(page) ?? { kind: 'empty' }, [pageMaps, page]);
 
   /**
    * The sentence being read, as the runs to paint (feature 296).
@@ -639,7 +636,10 @@ export function ReaderSurface() {
       }
 
       const target = e.target as HTMLElement | null;
-      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) {
+      if (
+        target &&
+        (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)
+      ) {
         return;
       }
 
@@ -1145,7 +1145,9 @@ export function ReaderSurface() {
               onChange={(e) => setPage(Number(e.target.value))}
               className="w-14 rounded-md border border-border bg-surface px-1.5 py-1 text-center text-xs tabular-nums text-foreground"
             />
-            <span aria-hidden className="shrink-0 whitespace-nowrap">/ {pageCount}</span>
+            <span aria-hidden className="shrink-0 whitespace-nowrap">
+              / {pageCount}
+            </span>
           </label>
 
           <IconButton onClick={nextPage} disabled={page >= pageCount} label="Next page">
@@ -1190,68 +1192,69 @@ export function ReaderSurface() {
               setZoom(scale);
             }}
           />
-          {/* Features 15-16: fit-width and fit-page, as a radio group because
+          <ToolbarGroup label="View">
+            {/* Features 15-16: fit-width and fit-page, as a radio group because
               exactly one is in force and the percentage reflects it. */}
-          <div
-            role="radiogroup"
-            aria-label="Fit mode"
-            className="ml-1 inline-flex rounded-md border border-border p-0.5"
-          >
-            <IconToggle
-              active={fitMode === 'width'}
-              onClick={() => setFitMode(fitMode === 'width' ? 'none' : 'width')}
-              label="Fit width"
+            <div
+              role="radiogroup"
+              aria-label="Fit mode"
+              className="ml-1 inline-flex rounded-md border border-border p-0.5"
             >
-              <MoveHorizontal className="h-3.5 w-3.5" aria-hidden />
-            </IconToggle>
-            <IconToggle
-              active={fitMode === 'page'}
-              onClick={() => setFitMode(fitMode === 'page' ? 'none' : 'page')}
-              label="Fit page"
-            >
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden />
-            </IconToggle>
-            {/*
+              <IconToggle
+                active={fitMode === 'width'}
+                onClick={() => setFitMode(fitMode === 'width' ? 'none' : 'width')}
+                label="Fit width"
+              >
+                <MoveHorizontal className="h-3.5 w-3.5" aria-hidden />
+              </IconToggle>
+              <IconToggle
+                active={fitMode === 'page'}
+                onClick={() => setFitMode(fitMode === 'page' ? 'none' : 'page')}
+                label="Fit page"
+              >
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+              </IconToggle>
+              {/*
               Feature 17. The text fills the width, not the paper: a page of a
               two-column paper is unreadable at fit-width, because each column
               is half the width the reader is looking at and the text inside it
               is a quarter of it.
             */}
+              <IconToggle
+                active={fitMode === 'textColumn'}
+                onClick={() => setFitMode(fitMode === 'textColumn' ? 'none' : 'textColumn')}
+                label="Fit text column"
+                title="Fit the text column"
+              >
+                <Columns3 className="h-3.5 w-3.5" aria-hidden />
+              </IconToggle>
+            </div>
+
+            <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+
+            {/* Features 20-22: rotation. */}
+            <IconButton onClick={rotateCcw} label="Rotate anticlockwise" title="Rotate left ([)">
+              <RotateCcw className="h-4 w-4" aria-hidden />
+            </IconButton>
+            <IconButton onClick={rotateCw} label="Rotate clockwise" title="Rotate right (])">
+              <RotateCw className="h-4 w-4" aria-hidden />
+            </IconButton>
             <IconToggle
-              active={fitMode === 'textColumn'}
-              onClick={() => setFitMode(fitMode === 'textColumn' ? 'none' : 'textColumn')}
-              label="Fit text column"
-              title="Fit the text column"
+              active={autoRotate}
+              onClick={() => setAutoRotate(!autoRotate)}
+              label="Auto-rotate landscape pages"
             >
-              <Columns3 className="h-3.5 w-3.5" aria-hidden />
+              <span className="text-[10px] font-semibold">A</span>
             </IconToggle>
-          </div>
+            {rotation !== 0 && (
+              <span className="w-7 text-center text-xs tabular-nums text-muted-foreground">
+                {rotation}°
+              </span>
+            )}
 
-          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+            <span className="mx-1 h-4 w-px bg-border" aria-hidden />
 
-          {/* Features 20-22: rotation. */}
-          <IconButton onClick={rotateCcw} label="Rotate anticlockwise" title="Rotate left ([)">
-            <RotateCcw className="h-4 w-4" aria-hidden />
-          </IconButton>
-          <IconButton onClick={rotateCw} label="Rotate clockwise" title="Rotate right (])">
-            <RotateCw className="h-4 w-4" aria-hidden />
-          </IconButton>
-          <IconToggle
-            active={autoRotate}
-            onClick={() => setAutoRotate(!autoRotate)}
-            label="Auto-rotate landscape pages"
-          >
-            <span className="text-[10px] font-semibold">A</span>
-          </IconToggle>
-          {rotation !== 0 && (
-            <span className="w-7 text-center text-xs tabular-nums text-muted-foreground">
-              {rotation}°
-            </span>
-          )}
-
-          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-
-          {/*
+            {/*
             Features 9—11: the two-page spread, mirrored for RTL.
 
             Both controls only exist on the page strategy, so they are rendered
@@ -1260,31 +1263,33 @@ export function ReaderSurface() {
             no illegal combination, so there is nothing to disable and nothing to
             explain. Asking for a spread from continuous scroll is answered in
             the store, which moves the reader to pages. */}
-          {layout.kind === 'page' && (
-            <>
-              <IconToggle
-                active={layout.spread}
-                onClick={() => setSpread(!layout.spread)}
-                label="Two-page spread"
-                title="Two-page spread (\\)"
-              >
-                <BookOpen className="h-3.5 w-3.5" aria-hidden />
-              </IconToggle>
-              <IconToggle
-                active={layout.rtl}
-                onClick={() => setRtl(!layout.rtl)}
-                label="Right-to-left spread"
-                disabled={!layout.spread}
-                title="Right-to-left spread"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
-              </IconToggle>
-            </>
-          )}
+            {layout.kind === 'page' && (
+              <>
+                <IconToggle
+                  active={layout.spread}
+                  onClick={() => setSpread(!layout.spread)}
+                  label="Two-page spread"
+                  title="Two-page spread (\\)"
+                >
+                  <BookOpen className="h-3.5 w-3.5" aria-hidden />
+                </IconToggle>
+                <IconToggle
+                  active={layout.rtl}
+                  onClick={() => setRtl(!layout.rtl)}
+                  label="Right-to-left spread"
+                  disabled={!layout.spread}
+                  title="Right-to-left spread"
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
+                </IconToggle>
+              </>
+            )}
+          </ToolbarGroup>
 
           <span className="mx-1 h-4 w-px bg-border" aria-hidden />
 
-          {/*
+          <ToolbarGroup label="Text">
+            {/*
             Features 36-39: the margin choice and the column mode.
 
             Margins are one of narrow/medium/wide/custom — a radiogroup, with
@@ -1293,93 +1298,94 @@ export function ReaderSurface() {
             three-column rule over fixed-layout pages is not readable and
             reflowable text (feature 40) is what unlocks it.
           */}
-          <div
-            role="radiogroup"
-            aria-label="Reading margins"
-            className="inline-flex items-center gap-0.5 rounded-md border border-border p-0.5"
-          >
-            {(
-              [
-                { value: 'narrow', label: 'Narrow', short: 'N' },
-                { value: 'medium', label: 'Medium', short: 'M' },
-                { value: 'wide', label: 'Wide', short: 'W' },
-                { value: 'custom', label: 'Custom', short: 'px' },
-              ] as const
-            ).map(({ value, label, short }) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={readingMargin === value}
-                aria-label={`Margins: ${label}`}
-                title={`Margins: ${label}`}
-                onClick={() => setReadingMargin(value)}
-                className={[
-                  'rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-colors',
-                  readingMargin === value
-                    ? 'bg-accent/15 text-accent'
-                    : 'text-muted-foreground hover:text-foreground',
-                ].join(' ')}
-              >
-                {short}
-              </button>
-            ))}
-            {readingMargin === 'custom' && (
-              <input
-                type="number"
-                min={0}
-                max={160}
-                step={4}
-                aria-label="Custom margin in pixels"
-                title="Custom margin in pixels"
-                value={readingMarginCustomPx}
-                onChange={(event) => setReadingMarginCustom(Number(event.target.value))}
-                className="w-11 rounded border border-border bg-surface px-1 py-0.5 text-center text-[10px] tabular-nums text-foreground"
-              />
-            )}
-          </div>
-          <div
-            role="radiogroup"
-            aria-label="Column layout"
-            className="inline-flex items-center gap-0.5 rounded-md border border-border p-0.5"
-          >
-            {(['single', 'two', 'three'] as readonly ColumnMode[]).map((mode) => {
-              const enabled = isColumnModeEnabled(mode);
-              const active = readingColumns === mode;
-              return (
+            <div
+              role="radiogroup"
+              aria-label="Reading margins"
+              className="inline-flex items-center gap-0.5 rounded-md border border-border p-0.5"
+            >
+              {(
+                [
+                  { value: 'narrow', label: 'Narrow', short: 'N' },
+                  { value: 'medium', label: 'Medium', short: 'M' },
+                  { value: 'wide', label: 'Wide', short: 'W' },
+                  { value: 'custom', label: 'Custom', short: 'px' },
+                ] as const
+              ).map(({ value, label, short }) => (
                 <button
-                  key={mode}
+                  key={value}
                   type="button"
                   role="radio"
-                  aria-checked={active}
-                  aria-label={
-                    mode === 'single'
-                      ? 'Single column'
-                      : mode === 'two'
-                        ? 'Two columns'
-                        : 'Three columns'
-                  }
-                  title={
-                    enabled
-                      ? mode === 'single'
-                        ? 'Single column'
-                        : 'Two columns'
-                      : 'Three columns needs reflowable text — not built yet'
-                  }
-                  disabled={!enabled}
-                  onClick={() => setReadingColumns(mode)}
+                  aria-checked={readingMargin === value}
+                  aria-label={`Margins: ${label}`}
+                  title={`Margins: ${label}`}
+                  onClick={() => setReadingMargin(value)}
                   className={[
-                    'rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-                    active
+                    'rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-colors',
+                    readingMargin === value
                       ? 'bg-accent/15 text-accent'
                       : 'text-muted-foreground hover:text-foreground',
                   ].join(' ')}
                 >
-                  {mode === 'single' ? '1' : mode === 'two' ? '2' : '3'}
+                  {short}
                 </button>
-              );
-            })}
-          </div>
+              ))}
+              {readingMargin === 'custom' && (
+                <input
+                  type="number"
+                  min={0}
+                  max={160}
+                  step={4}
+                  aria-label="Exact margin width"
+                  title="Exact margin width"
+                  value={readingMarginCustomPx}
+                  onChange={(event) => setReadingMarginCustom(Number(event.target.value))}
+                  className="w-11 rounded border border-border bg-surface px-1 py-0.5 text-center text-[10px] tabular-nums text-foreground"
+                />
+              )}
+            </div>
+            <div
+              role="radiogroup"
+              aria-label="Column layout"
+              className="inline-flex items-center gap-0.5 rounded-md border border-border p-0.5"
+            >
+              {(['single', 'two', 'three'] as readonly ColumnMode[]).map((mode) => {
+                const enabled = isColumnModeEnabled(mode);
+                const active = readingColumns === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={
+                      mode === 'single'
+                        ? 'Single column'
+                        : mode === 'two'
+                          ? 'Two columns'
+                          : 'Three columns'
+                    }
+                    title={
+                      enabled
+                        ? mode === 'single'
+                          ? 'Single column'
+                          : 'Two columns'
+                        : 'Three columns is coming soon'
+                    }
+                    disabled={!enabled}
+                    onClick={() => setReadingColumns(mode)}
+                    className={[
+                      'rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                      active
+                        ? 'bg-accent/15 text-accent'
+                        : 'text-muted-foreground hover:text-foreground',
+                    ].join(' ')}
+                  >
+                    {mode === 'single' ? '1' : mode === 'two' ? '2' : '3'}
+                  </button>
+                );
+              })}
+            </div>
+          </ToolbarGroup>
 
           {/* Feature 25–26: thumbnail rail toggle. */}
           <IconButton
@@ -1398,200 +1404,204 @@ export function ReaderSurface() {
               those are mutually exclusive radios inside a radiogroup, and this one
               stands alone. A lone radio announces as "1 of 1", which tells the
               reader nothing. */}
-          <button
-            type="button"
-            onClick={() => setAnnotationsOpen(!annotationsOpen)}
-            aria-pressed={annotationsOpen}
-            aria-label="Toggle annotations panel"
-            title="Highlights and notes"
-            className={[
-              'ml-1 rounded p-1 transition-colors',
-              annotationsOpen
-                ? 'bg-accent/10 text-accent'
-                : 'text-muted-foreground hover:text-foreground',
-            ].join(' ')}
-          >
-            <Highlighter className="h-4 w-4" aria-hidden />
-          </button>
-          {annotationState.annotations.length > 0 && (
-            <span className="text-[10px] tabular-nums text-muted-foreground" aria-hidden>
-              {annotationState.annotations.filter(isLive).length}
-            </span>
-          )}
+          <ToolbarGroup label="Panels">
+            <button
+              type="button"
+              onClick={() => setAnnotationsOpen(!annotationsOpen)}
+              aria-pressed={annotationsOpen}
+              aria-label="Toggle annotations panel"
+              title="Highlights and notes"
+              className={[
+                'ml-1 rounded p-1 transition-colors',
+                annotationsOpen
+                  ? 'bg-accent/10 text-accent'
+                  : 'text-muted-foreground hover:text-foreground',
+              ].join(' ')}
+            >
+              <Highlighter className="h-4 w-4" aria-hidden />
+            </button>
+            {annotationState.annotations.length > 0 && (
+              <span className="text-[10px] tabular-nums text-muted-foreground" aria-hidden>
+                {annotationState.annotations.filter(isLive).length}
+              </span>
+            )}
 
-          {/* Feature 511: the one-click star for the page on screen. The reader's most
+            {/* Feature 511: the one-click star for the page on screen. The reader's most
               frequent bookmark gesture, so it sits in the toolbar rather than
               only inside the panel — a panel you have to open to star a page
               makes the star a two-step action, which is the same as not having
               it. */}
-          {/*
+            {/*
             Feature 518. The notes panel is global rather than document-scoped,
             but the toolbar is where the reader looks for "show me my notes".
           */}
-          {/*
+            {/*
             Feature 306. The full-screen narration view, for a reader who is
             listening rather than reading.
           */}
-          <button
-            type="button"
-            onClick={() => setNarrationOverlayOpen(!narrationOverlayOpen)}
-            aria-pressed={narrationOverlayOpen}
-            aria-label="Toggle the full-screen narration view"
-            title="Narration view"
-            className={[
-              'ml-1 rounded p-1 transition-colors',
-              narrationOverlayOpen
-                ? 'bg-accent/10 text-accent'
-                : 'text-muted-foreground hover:text-foreground',
-            ].join(' ')}
-          >
-            <Headphones className="h-4 w-4" aria-hidden />
-          </button>
+            <button
+              type="button"
+              onClick={() => setNarrationOverlayOpen(!narrationOverlayOpen)}
+              aria-pressed={narrationOverlayOpen}
+              aria-label="Toggle the full-screen narration view"
+              title="Listen to this page"
+              className={[
+                'ml-1 rounded p-1 transition-colors',
+                narrationOverlayOpen
+                  ? 'bg-accent/10 text-accent'
+                  : 'text-muted-foreground hover:text-foreground',
+              ].join(' ')}
+            >
+              <Headphones className="h-4 w-4" aria-hidden />
+            </button>
 
-          {/*
+            {/*
             Features 702, 706, 708, 709, 711, 714, 716-719. The document's
             own analysis: its concepts, its claims, its tables, its citations.
           */}
-          <button
-            type="button"
-            onClick={() => setAnalysisPanelOpen(!analysisPanelOpen)}
-            aria-pressed={analysisPanelOpen}
-            aria-label="Toggle the document analysis panel"
-            title="Document analysis"
-            className={[
-              'ml-1 rounded p-1 transition-colors',
-              analysisPanelOpen
-                ? 'bg-accent/10 text-accent'
-                : 'text-muted-foreground hover:text-foreground',
-            ].join(' ')}
-          >
-            <Sparkles className="h-4 w-4" aria-hidden />
-          </button>
+            <button
+              type="button"
+              onClick={() => setAnalysisPanelOpen(!analysisPanelOpen)}
+              aria-pressed={analysisPanelOpen}
+              aria-label="Toggle the document analysis panel"
+              title="About this book"
+              className={[
+                'ml-1 rounded p-1 transition-colors',
+                analysisPanelOpen
+                  ? 'bg-accent/10 text-accent'
+                  : 'text-muted-foreground hover:text-foreground',
+              ].join(' ')}
+            >
+              <Sparkles className="h-4 w-4" aria-hidden />
+            </button>
 
-          {/*
+            {/*
             Features 109-114. The document's properties: its metadata, the PDF
             version, the file size, the page dimensions, and what the file
             permits.
           */}
-          <button
-            type="button"
-            onClick={() => setPropertiesOpen(!propertiesOpen)}
-            aria-pressed={propertiesOpen}
-            aria-label="Toggle document properties"
-            title="Document properties"
-            className={[
-              'ml-1 rounded p-1 transition-colors',
-              propertiesOpen
-                ? 'bg-accent/10 text-accent'
-                : 'text-muted-foreground hover:text-foreground',
-            ].join(' ')}
-          >
-            <FileText className="h-4 w-4" aria-hidden />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setNotesOpen(!notesOpen)}
-            aria-pressed={notesOpen}
-            aria-label="Toggle notes panel"
-            title="Notes"
-            className={[
-              'ml-1 rounded p-1 transition-colors',
-              notesOpen
-                ? 'bg-accent/10 text-accent'
-                : 'text-muted-foreground hover:text-foreground',
-            ].join(' ')}
-          >
-            <NotebookPen className="h-4 w-4" aria-hidden />
-          </button>
-
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const starred = await bookmarkState.toggleStar(page);
-                toast(starred ? `Bookmarked page ${page}` : `Removed page ${page}`);
-              } catch (e) {
-                toast.error(e instanceof Error ? e.message : String(e));
-              }
-            }}
-            aria-pressed={bookmarkState.isStarred(page)}
-            aria-label={
-              bookmarkState.isStarred(page) ? 'Remove bookmark for this page' : 'Bookmark this page'
-            }
-            title="Bookmark this page"
-            className={[
-              'ml-1 rounded p-1 transition-colors',
-              bookmarkState.isStarred(page)
-                ? 'bg-accent/10 text-accent'
-                : 'text-muted-foreground hover:text-foreground',
-            ].join(' ')}
-          >
-            <Star
-              className="h-4 w-4"
-              aria-hidden
-              fill={bookmarkState.isStarred(page) ? 'currentColor' : 'none'}
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setBookmarksOpen(!bookmarksOpen)}
-            aria-pressed={bookmarksOpen}
-            aria-label="Toggle bookmarks panel"
-            title="Bookmarks"
-            className={[
-              'rounded p-1 transition-colors',
-              bookmarksOpen
-                ? 'bg-accent/10 text-accent'
-                : 'text-muted-foreground hover:text-foreground',
-            ].join(' ')}
-          >
-            <Bookmark className="h-4 w-4" aria-hidden />
-          </button>
-          {bookmarkState.bookmarks.length > 0 && (
-            <span className="text-[10px] tabular-nums text-muted-foreground" aria-hidden>
-              {bookmarkState.bookmarks.length}
-            </span>
-          )}
-
-          {outline.length > 0 && (
-            <IconButton
-              onClick={() => setOutlineOpen(!outlineOpen)}
-              pressed={showOutline}
-              label="Toggle table of contents"
-              title="Toggle table of contents"
+            <button
+              type="button"
+              onClick={() => setPropertiesOpen(!propertiesOpen)}
+              aria-pressed={propertiesOpen}
+              aria-label="Toggle document properties"
+              title="Document properties"
+              className={[
+                'ml-1 rounded p-1 transition-colors',
+                propertiesOpen
+                  ? 'bg-accent/10 text-accent'
+                  : 'text-muted-foreground hover:text-foreground',
+              ].join(' ')}
             >
-              <span className="flex items-center gap-1 text-xs">
-                <ListTree className="h-3.5 w-3.5" aria-hidden />
-                {outline.length}
+              <FileText className="h-4 w-4" aria-hidden />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setNotesOpen(!notesOpen)}
+              aria-pressed={notesOpen}
+              aria-label="Toggle notes panel"
+              title="Notes"
+              className={[
+                'ml-1 rounded p-1 transition-colors',
+                notesOpen
+                  ? 'bg-accent/10 text-accent'
+                  : 'text-muted-foreground hover:text-foreground',
+              ].join(' ')}
+            >
+              <NotebookPen className="h-4 w-4" aria-hidden />
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const starred = await bookmarkState.toggleStar(page);
+                  toast(starred ? `Bookmarked page ${page}` : `Removed page ${page}`);
+                } catch (e) {
+                  toast.error(e instanceof Error ? e.message : String(e));
+                }
+              }}
+              aria-pressed={bookmarkState.isStarred(page)}
+              aria-label={
+                bookmarkState.isStarred(page)
+                  ? 'Remove bookmark for this page'
+                  : 'Bookmark this page'
+              }
+              title="Bookmark this page"
+              className={[
+                'ml-1 rounded p-1 transition-colors',
+                bookmarkState.isStarred(page)
+                  ? 'bg-accent/10 text-accent'
+                  : 'text-muted-foreground hover:text-foreground',
+              ].join(' ')}
+            >
+              <Star
+                className="h-4 w-4"
+                aria-hidden
+                fill={bookmarkState.isStarred(page) ? 'currentColor' : 'none'}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setBookmarksOpen(!bookmarksOpen)}
+              aria-pressed={bookmarksOpen}
+              aria-label="Toggle bookmarks panel"
+              title="Bookmarks"
+              className={[
+                'rounded p-1 transition-colors',
+                bookmarksOpen
+                  ? 'bg-accent/10 text-accent'
+                  : 'text-muted-foreground hover:text-foreground',
+              ].join(' ')}
+            >
+              <Bookmark className="h-4 w-4" aria-hidden />
+            </button>
+            {bookmarkState.bookmarks.length > 0 && (
+              <span className="text-[10px] tabular-nums text-muted-foreground" aria-hidden>
+                {bookmarkState.bookmarks.length}
               </span>
+            )}
+
+            {outline.length > 0 && (
+              <IconButton
+                onClick={() => setOutlineOpen(!outlineOpen)}
+                pressed={showOutline}
+                label="Toggle table of contents"
+                title="Toggle table of contents"
+              >
+                <span className="flex items-center gap-1 text-xs">
+                  <ListTree className="h-3.5 w-3.5" aria-hidden />
+                  {outline.length}
+                </span>
+              </IconButton>
+            )}
+            <IconButton
+              onClick={() => setMinimapOpen(!minimapOpen)}
+              pressed={minimapOpen}
+              label="Toggle page map"
+              title={minimapOpen ? 'Hide page map' : 'Show page map'}
+            >
+              <span className="text-[10px] font-medium">Map</span>
             </IconButton>
-          )}
-          <IconButton
-            onClick={() => setMinimapOpen(!minimapOpen)}
-            pressed={minimapOpen}
-            label="Toggle scroll minimap"
-            title={minimapOpen ? 'Hide scroll minimap' : 'Show scroll minimap'}
-          >
-            <span className="text-[10px] font-medium">Map</span>
-          </IconButton>
-          <IconButton
-            onClick={() => setReadingModesOpen(!readingModesOpen)}
-            pressed={readingModesOpen}
-            label="Toggle reading modes bar"
-            title={readingModesOpen ? 'Hide reading modes bar' : 'Show reading modes bar'}
-          >
-            <span className="text-[10px] font-medium">Modes</span>
-          </IconButton>
-          <IconButton
-            onClick={() => setStatusBarOpen(!statusBarOpen)}
-            pressed={statusBarOpen}
-            label="Toggle status bar"
-            title={statusBarOpen ? 'Hide status bar' : 'Show status bar'}
-          >
-            <span className="text-[10px] font-medium">Bar</span>
-          </IconButton>
+            <IconButton
+              onClick={() => setReadingModesOpen(!readingModesOpen)}
+              pressed={readingModesOpen}
+              label="Toggle reading shortcuts"
+              title={readingModesOpen ? 'Hide reading shortcuts' : 'Show reading shortcuts'}
+            >
+              <span className="text-[10px] font-medium">Modes</span>
+            </IconButton>
+            <IconButton
+              onClick={() => setStatusBarOpen(!statusBarOpen)}
+              pressed={statusBarOpen}
+              label="Toggle status bar"
+              title={statusBarOpen ? 'Hide status bar' : 'Show status bar'}
+            >
+              <span className="text-[10px] font-medium">Bar</span>
+            </IconButton>
+          </ToolbarGroup>
 
           {/* Feature 6 / 7 / 84: the rendering strategy. */}
           <div
@@ -1759,79 +1769,81 @@ export function ReaderSurface() {
             buttons, because the four kinds are alternatives and the reader
             picks exactly one.
           */}
-          <label className="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
-            <span className="sr-only">Page transition</span>
-            <select
-              value={transition.kind}
-              onChange={(e) =>
-                setTransition({ ...transition, kind: parseTransitionKind(e.target.value) })
-              }
-              className="rounded-md border border-border bg-surface px-1.5 py-1 text-xs text-foreground"
-            >
-              {TRANSITION_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {transitionKindLabel(kind)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ToolbarGroup label="More">
+            <label className="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
+              <span className="sr-only">Page transition</span>
+              <select
+                value={transition.kind}
+                onChange={(e) =>
+                  setTransition({ ...transition, kind: parseTransitionKind(e.target.value) })
+                }
+                className="rounded-md border border-border bg-surface px-1.5 py-1 text-xs text-foreground"
+              >
+                {TRANSITION_KINDS.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {transitionKindLabel(kind)}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          {/* Features 48-50: the window mode. */}
-          <label className="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
-            <span className="sr-only">Window mode</span>
-            <select
-              value={windowMode}
-              onChange={(e) => setWindowMode(parseWindowMode(e.target.value))}
-              className="rounded-md border border-border bg-surface px-1.5 py-1 text-xs text-foreground"
-            >
-              {(['normal', 'fullscreen', 'presentation', 'kiosk'] as const).map((mode) => (
-                <option key={mode} value={mode}>
-                  {windowModeLabel(mode)}
-                </option>
-              ))}
-            </select>
-          </label>
+            {/* Features 48-50: the window mode. */}
+            <label className="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
+              <span className="sr-only">Window mode</span>
+              <select
+                value={windowMode}
+                onChange={(e) => setWindowMode(parseWindowMode(e.target.value))}
+                className="rounded-md border border-border bg-surface px-1.5 py-1 text-xs text-foreground"
+              >
+                {(['normal', 'fullscreen', 'presentation', 'kiosk'] as const).map((mode) => (
+                  <option key={mode} value={mode}>
+                    {windowModeLabel(mode)}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          {/* Features 119, 121: the render quality and the memory mode. */}
-          <label className="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
-            <span className="sr-only">Render quality</span>
-            <select
-              value={renderQuality}
-              onChange={(e) => setRenderQuality(parseRenderQuality(e.target.value))}
-              className="rounded-md border border-border bg-surface px-1.5 py-1 text-xs text-foreground"
+            {/* Features 119, 121: the render quality and the memory mode. */}
+            <label className="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
+              <span className="sr-only">Render quality</span>
+              <select
+                value={renderQuality}
+                onChange={(e) => setRenderQuality(parseRenderQuality(e.target.value))}
+                className="rounded-md border border-border bg-surface px-1.5 py-1 text-xs text-foreground"
+              >
+                {RENDER_QUALITIES.map((quality) => (
+                  <option key={quality} value={quality}>
+                    {qualityLabel(quality)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <IconToggle
+              active={memoryMode === 'reduced'}
+              onClick={() => setMemoryMode(memoryMode === 'reduced' ? 'off' : 'reduced')}
+              label="Memory-saving mode"
+              title="Use less memory on a large document"
             >
-              {RENDER_QUALITIES.map((quality) => (
-                <option key={quality} value={quality}>
-                  {qualityLabel(quality)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <IconToggle
-            active={memoryMode === 'reduced'}
-            onClick={() => setMemoryMode(memoryMode === 'reduced' ? 'off' : 'reduced')}
-            label="Memory-saving mode"
-            title="Use less memory on a large document"
-          >
-            <span className="text-[10px] font-semibold">M</span>
-          </IconToggle>
+              <span className="text-[10px] font-semibold">M</span>
+            </IconToggle>
 
-          {/* The typography and the pointer tools (features 41-46, 66-68). */}
-          <button
-            type="button"
-            onClick={() => setTypographyPanelOpen(!typographyPanelOpen)}
-            aria-pressed={typographyPanelOpen}
-            aria-label="Toggle reading typography panel"
-            title="Reading typography"
-            className={[
-              'ml-1 rounded p-1 transition-colors',
-              typographyPanelOpen
-                ? 'bg-accent/10 text-accent'
-                : 'text-muted-foreground hover:text-foreground',
-            ].join(' ')}
-          >
-            <Type className="h-4 w-4" aria-hidden />
-          </button>
+            {/* The typography and the pointer tools (features 41-46, 66-68). */}
+            <button
+              type="button"
+              onClick={() => setTypographyPanelOpen(!typographyPanelOpen)}
+              aria-pressed={typographyPanelOpen}
+              aria-label="Toggle text size and look panel"
+              title="Text size & look"
+              className={[
+                'ml-1 rounded p-1 transition-colors',
+                typographyPanelOpen
+                  ? 'bg-accent/10 text-accent'
+                  : 'text-muted-foreground hover:text-foreground',
+              ].join(' ')}
+            >
+              <Type className="h-4 w-4" aria-hidden />
+            </button>
+          </ToolbarGroup>
 
           <IconButton onClick={close} label="Close document" className="ml-1">
             <X className="h-4 w-4" aria-hidden />
@@ -2298,6 +2310,29 @@ function SearchStatus({
           )}
         </ul>
       )}
+    </div>
+  );
+}
+
+/**
+ * A labelled cluster of related tools, collapsed to its label so the
+ * toolbar fits the window. Hovering the label, tapping it, or tabbing
+ * into the cluster opens it (CSS in index.css); the tools stay mounted,
+ * so keyboard and screen-reader users reach them exactly as before.
+ */
+function ToolbarGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div
+      className="toolbar-group"
+      role="group"
+      aria-label={label}
+      title={`More ${label.toLowerCase()} tools — hover, tap, or tab here`}
+    >
+      <span className="toolbar-group-label" aria-hidden>
+        {label}
+        <ChevronDown className="h-3 w-3" aria-hidden />
+      </span>
+      <div className="toolbar-group-items">{children}</div>
     </div>
   );
 }

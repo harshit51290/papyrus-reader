@@ -16,6 +16,32 @@ use crate::errors::{AppError, AppResult};
 /// Where downloaded assets are kept, inside the app's data directory.
 pub const UPDATE_SUBDIR: &str = "updates";
 
+/// The only place an update may be downloaded from: this repository's
+/// published releases. Redirects to the asset host are fine — ureq
+/// follows them — but the URL the app starts from is always this one.
+pub const RELEASE_DOWNLOAD_PREFIX: &str =
+    "https://github.com/harshit51290/papyrus-reader/releases/download/";
+
+/// The largest update asset we will download. Setups are tens of
+/// megabytes; anything past half a gigabyte is not an update.
+pub const MAX_UPDATE_BYTES: u64 = 512 * 1024 * 1024;
+
+/// The file name at the end of a release-asset URL, when it is a name we
+/// would be willing to save under.
+pub fn asset_name_from_url(url: &str) -> Option<String> {
+    let name = url.rsplit('/').next()?;
+    let name = name.split(['?', '#']).next()?;
+    valid_asset_name(name).then(|| name.to_string())
+}
+
+/// Whether `url` is a download link on this repository's releases,
+/// naming an installer-shaped file.
+pub fn valid_download_url(url: &str) -> bool {
+    url.starts_with(RELEASE_DOWNLOAD_PREFIX)
+        && !url.split('/').any(|segment| segment == "..")
+        && asset_name_from_url(url).is_some()
+}
+
 /// What a saved asset looks like to the frontend.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SavedUpdate {
@@ -133,9 +159,17 @@ pub fn install_update_in(path: &str, data_dir: &Path) -> AppResult<()> {
                 "only a saved Windows installer can be launched automatically".to_string(),
             ));
         }
-        std::process::Command::new(&canon_file)
-            .args(["/quiet", "/norestart"])
-            .spawn()?;
+        // An .msi must go through msiexec; a setup .exe (NSIS) takes /S.
+        // Passing installer flags straight to an .msi does nothing.
+        if lower.ends_with(".msi") {
+            std::process::Command::new("msiexec")
+                .args(["/i"])
+                .arg(&canon_file)
+                .args(["/quiet", "/norestart"])
+                .spawn()?;
+        } else {
+            std::process::Command::new(&canon_file).arg("/S").spawn()?;
+        }
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
@@ -146,6 +180,72 @@ pub fn install_update_in(path: &str, data_dir: &Path) -> AppResult<()> {
                 .to_string(),
         ))
     }
+}
+
+/// Download a published update asset in Rust, verify its checksum, and
+/// save it under the app's updates directory — ready to install.
+///
+/// Doing this here instead of in the webview keeps the bytes off the IPC
+/// bridge entirely (a setup file is tens of megabytes) and sidesteps
+/// browser CORS rules on the release download redirect.
+pub fn download_update_in(
+    url: &str,
+    data_dir: &Path,
+    expected_sha256: Option<&str>,
+) -> AppResult<SavedUpdate> {
+    if !valid_download_url(url) {
+        return Err(AppError::InvalidArgument(
+            "that download link is not one of this app's published releases".to_string(),
+        ));
+    }
+    let file_name = asset_name_from_url(url).ok_or_else(|| {
+        AppError::InvalidArgument("the download link does not name a setup file".to_string())
+    })?;
+
+    let config = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(600)))
+        .http_status_as_error(false)
+        .build();
+    let agent = config.new_agent();
+    let response = agent.get(url).call().map_err(|_| {
+        AppError::Other(
+            "The download could not start. Check your internet connection and try again."
+                .to_string(),
+        )
+    })?;
+    let status = response.status().as_u16();
+    if status != 200 {
+        return Err(AppError::Other(format!(
+            "The download failed (the server answered {status})."
+        )));
+    }
+
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    response
+        .into_body()
+        .into_reader()
+        .take(MAX_UPDATE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| {
+            AppError::Other("The download did not finish. Please try again.".to_string())
+        })?;
+    if bytes.len() as u64 > MAX_UPDATE_BYTES {
+        return Err(AppError::Other(
+            "That file is larger than an update should be, so it was not downloaded.".to_string(),
+        ));
+    }
+
+    save_update(data_dir, &file_name, &bytes, expected_sha256)
+}
+
+/// Convenience wrapper using the active application data directory.
+pub fn download_update(url: &str, expected_sha256: Option<&str>) -> AppResult<SavedUpdate> {
+    download_update_in(
+        url,
+        &crate::services::system::resolve_data_dir(),
+        expected_sha256,
+    )
 }
 
 /// Convenience wrapper using the active application data directory.
@@ -204,6 +304,30 @@ mod tests {
         assert!(save_update(&dir, "../app.msi", b"x", None).is_err());
         assert!(save_update(&dir, "app.msi", b"x", Some("nope")).is_err());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn download_urls_must_be_this_repos_releases() {
+        let good = "https://github.com/harshit51290/papyrus-reader/releases/download/v0.3.0/papyrus-reader-v0.3.0-windows-x64-setup.exe";
+        assert!(valid_download_url(good));
+        assert_eq!(
+            asset_name_from_url(good).as_deref(),
+            Some("papyrus-reader-v0.3.0-windows-x64-setup.exe")
+        );
+        // Another repository, another host, a traversal name, a non-installer.
+        assert!(!valid_download_url(
+            "https://github.com/someone/else/releases/download/v1/app-setup.exe"
+        ));
+        assert!(!valid_download_url("https://example.com/app-setup.exe"));
+        assert!(!valid_download_url(
+            "http://github.com/harshit51290/papyrus-reader/releases/download/v1/app-setup.exe"
+        ));
+        assert!(!valid_download_url(
+            "https://github.com/harshit51290/papyrus-reader/releases/download/v1/notes.txt"
+        ));
+        assert!(!valid_download_url(
+            "https://github.com/harshit51290/papyrus-reader/releases/download/v1/../app-setup.exe"
+        ));
     }
 
     #[test]

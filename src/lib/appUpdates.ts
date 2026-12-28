@@ -1,17 +1,23 @@
 /**
- * Update checks that keep working when the source repository is private.
+ * Update checks against this repository's own latest GitHub release.
  *
- * The app reads a small public manifest from a separate releases repository.
- * It never reads the private source repo and never needs a token. It reports
- * an available update and opens the download page; installing an APK is a
- * decision the phone owner makes, not something this code silently does.
+ * No separate releases repository and no token: the app reads the public
+ * GitHub Releases API, finds the Windows setup file and the Android APK
+ * among the release assets, and takes the Windows asset's sha256 from the
+ * published SHA256SUMS.txt. A release with no setup/APK asset simply offers
+ * the release page instead.
  */
 
-/** Where the public release manifest lives, independent of source visibility. */
+/** GitHub API endpoint for the newest published release of this app. */
 export const UPDATE_MANIFEST_URL =
-  'https://raw.githubusercontent.com/harshit51290/papyrus-reader-releases/main/updates.json';
+  'https://api.github.com/repos/harshit51290/papyrus-reader/releases/latest';
 
-/** The manifest published beside release assets. */
+/** Download URLs must belong to this repository's releases. */
+const RELEASE_DOWNLOAD_PREFIX = 'https://github.com/harshit51290/papyrus-reader/releases/download/';
+const RELEASE_PAGE_PREFIX = 'https://github.com/harshit51290/papyrus-reader/releases/';
+const CHECKSUMS_ASSET = 'SHA256SUMS.txt';
+
+/** The assets of the latest release that the in-app updater can offer. */
 export interface UpdateManifest {
   readonly version: string;
   readonly publishedAt: string;
@@ -19,50 +25,77 @@ export interface UpdateManifest {
   readonly apkUrl: string | null;
   readonly windowsUrl: string | null;
   readonly releaseUrl: string;
-  /** sha256 of the Windows asset, checked before an automatic install. */
+  /** sha256 of the Windows setup asset, checked before any install. */
   readonly sha256: string | null;
-  /** Set by the publisher when an update may be downloaded and installed. */
+  /** Always false: the popup asks first; nothing installs unasked. */
   readonly autoInstall: boolean;
 }
 
-/** Accept only GitHub URLs from the known releases repository. */
-function releaseHttpsUrl(value: unknown): string | null {
+/** Accept only HTTPS download URLs published by this repository. */
+function releaseHttpsUrl(value: unknown, prefix: string): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
-  if (!/^https:\/\/github\.com\/harshit51290\/papyrus-reader-releases\/releases\//.test(trimmed)) {
-    return null;
-  }
-  return trimmed;
+  return trimmed.startsWith(prefix) ? trimmed : null;
 }
 
-/** Parse untrusted JSON from the network into a manifest, or refuse it. */
-export function parseUpdateManifest(value: unknown): UpdateManifest | null {
+interface ReleaseAsset {
+  readonly name: string;
+  readonly url: string;
+}
+
+function parseAsset(value: unknown): ReleaseAsset | null {
   if (typeof value !== 'object' || value === null) return null;
   const record = value as Record<string, unknown>;
-  if (typeof record.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(record.version)) return null;
-  const releaseUrl = releaseHttpsUrl(record.releaseUrl);
-  if (releaseUrl === null) return null;
-  const apkUrl =
-    record.apkUrl === null || record.apkUrl === undefined ? null : releaseHttpsUrl(record.apkUrl);
-  const windowsUrl =
-    record.windowsUrl === null || record.windowsUrl === undefined
-      ? null
-      : releaseHttpsUrl(record.windowsUrl);
-  let sha256: string | null = null;
-  if (typeof record.sha256 === 'string') {
-    const value = record.sha256.trim().toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(value)) return null;
-    sha256 = value;
+  if (typeof record.name !== 'string' || record.name === '') return null;
+  const url = releaseHttpsUrl(record.browser_download_url, RELEASE_DOWNLOAD_PREFIX);
+  return url === null ? null : { name: record.name, url };
+}
+
+/** Parse SHA256SUMS.txt lines (`<hex>  <name>`) into a name → hex map. */
+export function parseChecksums(text: string): Map<string, string> {
+  const sums = new Map<string, string>();
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^([0-9a-fA-F]{64})\s+\*?(\S.*)$/.exec(line.trim());
+    if (match !== null) sums.set(match[2].trim(), match[1].toLowerCase());
   }
+  return sums;
+}
+
+/**
+ * Turn a GitHub latest-release payload into a manifest, or refuse it.
+ * The Windows setup executable is preferred; the MSI is the fallback.
+ */
+export function parseGithubRelease(
+  value: unknown,
+  checksums: ReadonlyMap<string, string> = new Map(),
+): UpdateManifest | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (record.draft === true || record.prerelease === true) return null;
+  if (typeof record.tag_name !== 'string') return null;
+  const version = record.tag_name.trim().replace(/^v/i, '');
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return null;
+  const releaseUrl = releaseHttpsUrl(record.html_url, RELEASE_PAGE_PREFIX);
+  if (releaseUrl === null) return null;
+
+  const assets = (Array.isArray(record.assets) ? record.assets : [])
+    .map(parseAsset)
+    .filter((asset): asset is ReleaseAsset => asset !== null);
+  const windows =
+    assets.find((a) => a.name.toLowerCase().endsWith('-setup.exe')) ??
+    assets.find((a) => a.name.toLowerCase().endsWith('.msi')) ??
+    null;
+  const apk = assets.find((a) => a.name.toLowerCase().endsWith('.apk')) ?? null;
+
   return {
-    version: record.version,
-    publishedAt: typeof record.publishedAt === 'string' ? record.publishedAt : '',
-    notes: typeof record.notes === 'string' ? record.notes : '',
-    apkUrl,
-    windowsUrl,
+    version,
+    publishedAt: typeof record.published_at === 'string' ? record.published_at : '',
+    notes: typeof record.body === 'string' ? record.body.trim().slice(0, 4000) : '',
+    apkUrl: apk?.url ?? null,
+    windowsUrl: windows?.url ?? null,
     releaseUrl,
-    sha256,
-    autoInstall: record.autoInstall === true,
+    sha256: windows === null ? null : (checksums.get(windows.name) ?? null),
+    autoInstall: false,
   };
 }
 
@@ -92,12 +125,22 @@ export type UpdateCheck =
   | { readonly state: 'current'; readonly version: string }
   | { readonly state: 'unavailable'; readonly reason: string };
 
+function checksumsAssetUrl(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.assets)) return null;
+  for (const raw of record.assets) {
+    const asset = parseAsset(raw);
+    if (asset !== null && asset.name === CHECKSUMS_ASSET) return asset.url;
+  }
+  return null;
+}
+
 /**
- * Fetch and validate the manifest with an injected fetch function.
- *
- * A private source repo has no effect here: the manifest URL belongs to a
- * separate public repository. Any network failure is reported, never hidden
- * behind an empty "no update" result.
+ * Fetch the latest release and, when needed, its SHA256SUMS.txt.
+ * A missing/unreadable checksum file leaves sha256 null (the popup then
+ * opens the download page instead of installing in-app); a failed release
+ * fetch is reported, never hidden behind an empty "no update" result.
  */
 export async function checkForUpdate(
   currentVersion: string,
@@ -108,8 +151,23 @@ export async function checkForUpdate(
     const response = await fetcher(url);
     if (!response.ok)
       return { state: 'unavailable', reason: `release server returned ${response.status}` };
-    const manifest = parseUpdateManifest(await response.json());
+    const release: unknown = await response.json();
+    let manifest = parseGithubRelease(release);
     if (manifest === null) return { state: 'unavailable', reason: 'release manifest is invalid' };
+    if (manifest.windowsUrl !== null && manifest.sha256 === null) {
+      const sumsUrl = checksumsAssetUrl(release);
+      if (sumsUrl !== null) {
+        try {
+          const sumsResponse = await fetcher(sumsUrl);
+          if (sumsResponse.ok && typeof sumsResponse.text === 'function') {
+            manifest =
+              parseGithubRelease(release, parseChecksums(await sumsResponse.text())) ?? manifest;
+          }
+        } catch {
+          // No checksum, no in-app install — the popup falls back to the page.
+        }
+      }
+    }
     return isUpdateAvailable(currentVersion, manifest)
       ? { state: 'update', manifest }
       : { state: 'current', version: currentVersion };

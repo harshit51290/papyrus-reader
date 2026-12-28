@@ -454,29 +454,57 @@ export interface EngineAvailability {
 }
 
 /**
- * The message for an engine that cannot speak.
+ * Turn a raw read-aloud failure into words a reader can act on.
  *
- * Two sentences: what is missing, and what it means. "Read aloud unavailable" on
- * its own tells a reader nothing they can act on; the backend's reason says
- * whether the weights or the text frontend is the absent half.
+ * Backend messages name file paths, model files, and internal parts; nobody
+ * reading a book wants any of that. The path is dropped entirely — what is
+ * missing and what to tap next is all a reader needs.
+ */
+export function plainNarrationMessage(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('espeak') || lower.includes('frontend')) {
+    return 'Read-aloud needs a small free helper called eSpeak NG. Install it, then press Play again.';
+  }
+  if (lower.includes('not been loaded') || lower.includes('not loaded')) {
+    return 'Press Play — the voice loads on its own.';
+  }
+  if (
+    lower.includes('model not found') ||
+    lower.includes('.onnx') ||
+    lower.includes('not found at') ||
+    /[a-z]:\\/.test(lower) ||
+    lower.includes('no voice') ||
+    lower.includes('voice pack')
+  ) {
+    return 'The voice isn’t installed yet. Tap “Add the voice” and it downloads once — after that, listening works offline.';
+  }
+  if (lower.includes('device') || lower.includes('no audio') || lower.includes('output')) {
+    return 'No sound output was found. Connect speakers or headphones, then press Play again.';
+  }
+  if (lower.includes('could not be loaded')) {
+    return 'Press Play — the voice loads on its own. If it still does not work, tap “Add the voice”.';
+  }
+  return 'Something went wrong while reading aloud. Please press Play again.';
+}
+
+/**
+ * The message for an engine that cannot speak, in the reader's words:
+ * what is missing, and the one tap that fixes it. No file names, no
+ * internal part names — those tell a reader nothing they can act on.
  */
 export function engineAvailability(engine: EngineInfo): EngineAvailability {
   if (engine.available) {
     return {
       usable: true,
       headline: 'Read aloud',
-      detail: `${engine.backend} on ${engine.provider}`,
+      detail: 'Voice ready — press Play to listen.',
     };
   }
   const reason = engine.reason ?? 'the speech engine could not be loaded';
   return {
     usable: false,
-    headline: 'Read aloud unavailable',
-    // "Not loaded yet" describes our laziness, not a problem the reader can
-    // fix. Say what to do instead.
-    detail: reason.includes('not been loaded')
-      ? 'Press play to load a local voice, or install eSpeak NG and a voice pack.'
-      : reason,
+    headline: 'Read aloud isn’t ready',
+    detail: plainNarrationMessage(reason),
   };
 }
 
@@ -691,18 +719,12 @@ export function engineDisplayName(backend: string): string {
 
 /** Lists Paradee 8M v1.2 and installed Kokoro voices with engine status. */
 export function listNarrationVoices(documentId?: string) {
-  return call<VoiceCatalog>(
-    'tts_list_voices',
-    documentId ? { documentId } : undefined,
-  );
+  return call<VoiceCatalog>('tts_list_voices', documentId ? { documentId } : undefined);
 }
 
 /** Persists the active narration voice globally or for one document. */
 export function setNarrationVoice(voice: string, documentId?: string) {
-  return call<string>(
-    'tts_set_voice',
-    documentId ? { voice, documentId } : { voice },
-  );
+  return call<string>('tts_set_voice', documentId ? { voice, documentId } : { voice });
 }
 
 /** Downloads and verifies Paradee 8M v1.2 (8.5 MB) and reloads the engine. */

@@ -123,8 +123,8 @@ describe('AudioDock', () => {
     await renderDock();
 
     expect(screen.getByRole('button', { name: 'Read aloud' })).toBeDisabled();
-    expect(screen.getByText('Read aloud unavailable')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('no voice packs are installed');
+    expect(screen.queryByText(/unavailable/i)).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('isn’t installed yet');
   });
 
   it('shows the sentence being read', async () => {
@@ -184,6 +184,7 @@ describe('AudioDock', () => {
     });
     await renderDock();
 
-    expect(screen.getByRole('alert')).toHaveTextContent('TTS error: no device');
+    expect(screen.getByRole('alert')).toHaveTextContent('No sound output was found');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('TTS error');
   });
 });

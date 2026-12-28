@@ -299,7 +299,7 @@ export function AccessibilityPanel() {
                     : 'border-border text-muted-foreground hover:text-foreground',
                 ].join(' ')}
               >
-                {scale}
+                {scale === 'xlarge' ? 'Extra large' : scale}
               </button>
             ))}
           </div>
@@ -307,7 +307,7 @@ export function AccessibilityPanel() {
 
         <Switch
           label="Colourblind-safe highlight palette"
-          description="Eight highlight colours that stay distinguishable with deuteranopia, protanopia and tritanopia."
+          description="Eight highlight colours that stay easy to tell apart, even for colour-blind readers."
           checked={state.colorblindSafePalette}
           onChange={state.setColorblindSafePalette}
         />
@@ -317,19 +317,15 @@ export function AccessibilityPanel() {
             <p className="text-xs font-medium text-foreground">
               Contrast of the {contrast.theme} theme
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Body text {contrast.bodyRatio.toFixed(1)}:1, muted text{' '}
-              {contrast.mutedRatio.toFixed(1)}:1.
-            </p>
             <p
               className={[
                 'mt-0.5 text-xs',
-                contrast.passes ? 'text-foreground' : 'text-destructive',
+                contrast.passes ? 'text-muted-foreground' : 'text-destructive',
               ].join(' ')}
             >
               {contrast.passes
-                ? 'Every pair of colours clears WCAG AA.'
-                : contrast.failures.join('. ')}
+                ? 'Text is easy to read on this paper colour.'
+                : 'Some text may be hard to read on this paper colour.'}
             </p>
           </div>
         )}
@@ -389,8 +385,7 @@ export function AccessibilityPanel() {
             ))}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            A profile rebinds the keys you already know from somewhere else. You can change any of
-            them afterwards.
+            Pick the style your fingers already know. You can change any of them afterwards.
           </p>
         </div>
 

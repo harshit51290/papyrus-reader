@@ -424,7 +424,7 @@ describe('ReaderSurface - margins (feature 36)', () => {
 
     await user.click(customRadio());
 
-    const field = screen.getByLabelText('Custom margin in pixels');
+    const field = screen.getByLabelText('Exact margin width');
     fireEvent.change(field, { target: { value: '9999' } });
 
     expect(useAppearance.getState().readingMarginCustomPx).toBe(160);

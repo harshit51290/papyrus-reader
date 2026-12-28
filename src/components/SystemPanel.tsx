@@ -98,8 +98,8 @@ export function SystemPanel() {
           role="status"
           className="rounded-md border border-border px-2 py-1.5 text-xs text-muted-foreground"
         >
-          These tools need the desktop app. There is no Rust core behind a browser, so there is
-          nothing here to read or change.
+          These tools work in the desktop app. In the browser there is nothing here to read or
+          change.
         </p>
       )}
 
@@ -125,16 +125,22 @@ export function SystemPanel() {
         title="Performance"
         icon={<HardDrive className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />}
       >
-        <Row label="Memory in use" value={formatBytes(state.performance?.heap_bytes ?? null)} />
-        <Row label="Search index" value={formatBytes(state.performance?.index_bytes ?? null)} />
-        <Row label="Audio cache" value={formatBytes(state.performance?.cache_bytes ?? null)} />
+        <Row label="Memory being used" value={formatBytes(state.performance?.heap_bytes ?? null)} />
         <Row
-          label="Database on disk"
+          label="Search index size"
+          value={formatBytes(state.performance?.index_bytes ?? null)}
+        />
+        <Row
+          label="Saved voice clips"
+          value={formatBytes(state.performance?.cache_bytes ?? null)}
+        />
+        <Row
+          label="Library size on disk"
           value={formatBytes(state.performance?.database_bytes ?? null)}
         />
-        <Row label="Last page render" value={formatMilliseconds(state.lastRenderMs)} />
+        <Row label="Last page drawn" value={formatMilliseconds(state.lastRenderMs)} />
         <p className="pt-1 text-xs text-muted-foreground">
-          A figure that was not measured is left out rather than shown as zero.
+          When something says “Not measured”, the app has not measured it yet.
         </p>
       </Section>
 

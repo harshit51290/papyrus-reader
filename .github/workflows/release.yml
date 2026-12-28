@@ -58,25 +58,113 @@ jobs:
 
       - run: npm ci
 
-      - name: Build desktop executable
+      # Bundled build: Windows gets the NSIS setup .exe and the .msi,
+      # macOS gets a .dmg, Linux gets .deb + AppImage (bundle.targets: all).
+      - name: Build bundled desktop installers
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: --no-bundle
 
       - uses: actions/upload-artifact@v4
         with:
           name: papyrus-${{ matrix.platform }}
           path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/papyrus-reader
             src-tauri/target/release/papyrus-reader.exe
           if-no-files-found: error
 
+  android:
+    name: Build Android APK
+    if: ${{ github.event_name == 'push' || inputs.ci_run_id == '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages and NDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Set Android tool paths
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          echo "NDK_HOME=${SDK_ROOT}/ndk/27.0.12077973" >> "${GITHUB_ENV}"
+
+      - name: Prepare the Android project
+        run: |
+          if [ ! -d src-tauri/gen/android ]; then
+            npx tauri android init --ci
+          fi
+
+      # A signed APK only upgrades in place when every release uses the same
+      # key. With the ANDROID_KEY_* secrets set, that key is reused forever;
+      # without them a throwaway key is generated for this run only, and
+      # Android will refuse the next release as an update (uninstall first).
+      - name: Configure APK signing
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd src-tauri/gen/android
+          if [ -n "${ANDROID_KEY_BASE64}" ]; then
+            base64 -d <<< "${ANDROID_KEY_BASE64}" > "${RUNNER_TEMP}/keystore.jks"
+          else
+            keytool -genkeypair -keystore "${RUNNER_TEMP}/keystore.jks" \
+              -alias papyrus -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass papyrus-release -keypass papyrus-release \
+              -dname "CN=Papyrus Reader"
+            ANDROID_KEY_ALIAS=papyrus
+            ANDROID_KEY_PASSWORD=papyrus-release
+            echo "::warning::No ANDROID_KEY_BASE64 secret set — this APK is signed with a one-run key. Set the ANDROID_KEY_* secrets so future APKs can update in place."
+          fi
+          {
+            echo "keyAlias=${ANDROID_KEY_ALIAS}"
+            echo "password=${ANDROID_KEY_PASSWORD}"
+            echo "storeFile=${RUNNER_TEMP}/keystore.jks"
+          } > keystore.properties
+
+      - name: Build APK (arm64)
+        run: npx tauri android build --apk --target aarch64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: papyrus-android
+          path: |
+            src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
+            src-tauri/target/aarch64-linux-android/release/apk/*.apk
+          if-no-files-found: error
+
   publish:
     name: Package and publish release
-    needs: [build]
-    if: ${{ always() && (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.ci_run_id != '')) }}
+    needs: [build, android]
+    if: ${{ always() && (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.ci_run_id != '')) && (needs.android.result == 'success' || needs.android.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -108,23 +196,46 @@ jobs:
             -n papyrus-macos \
             -n papyrus-linux \
             -D dl
+          # Android is optional only in the "package an old CI run" mode.
+          gh run download "${TARGET_RUN}" -n papyrus-android -D dl \
+            || echo "No Android APK artifact in this run; publishing without it."
 
-          chmod +x dl/papyrus-linux/papyrus-reader dl/papyrus-macos/papyrus-reader
-          tar -C dl/papyrus-linux -czf "pkg/papyrus-reader-${TAG}-linux-x64.tar.gz" papyrus-reader
-          tar -C dl/papyrus-macos -czf "pkg/papyrus-reader-${TAG}-macos-arm64.tar.gz" papyrus-reader
           python3 - "${TAG}" <<'PY'
-          import sys, zipfile
+          import glob, os, shutil, sys
+
           tag = sys.argv[1]
-          with zipfile.ZipFile(f'pkg/papyrus-reader-{tag}-windows-x64.zip', 'w', compression=zipfile.ZIP_DEFLATED) as zf:
-              zf.write('dl/papyrus-windows/papyrus-reader.exe', arcname='papyrus-reader.exe')
+
+          def grab(patterns, dest):
+              for pattern in patterns:
+                  for path in sorted(glob.glob(pattern, recursive=True)):
+                      if os.path.isfile(path):
+                          shutil.copyfile(path, f"pkg/{dest}")
+                          print(f"{dest} <- {path}")
+                          return True
+              print(f"MISSING: {dest} (looked in {patterns})")
+              return False
+
+          got_setup = grab(
+              ["dl/papyrus-windows/bundle/nsis/*.exe", "dl/papyrus-windows/**/*.exe"],
+              f"papyrus-reader-{tag}-windows-x64-setup.exe",
+          )
+          grab(["dl/papyrus-windows/bundle/msi/*.msi"],
+               f"papyrus-reader-{tag}-windows-x64.msi")
+          grab(["dl/papyrus-android/**/*.apk"],
+               f"papyrus-reader-{tag}-android-arm64.apk")
+          grab(["dl/papyrus-macos/bundle/dmg/*.dmg"],
+               f"papyrus-reader-{tag}-macos-arm64.dmg")
+          grab(["dl/papyrus-linux/bundle/deb/*.deb"],
+               f"papyrus-reader-{tag}-linux-x64.deb")
+          grab(["dl/papyrus-linux/bundle/appimage/*.AppImage"],
+               f"papyrus-reader-{tag}-linux-x64.AppImage")
+          if not got_setup:
+              sys.exit("Windows setup executable was not built; refusing to publish.")
           PY
 
           (
             cd pkg
-            sha256sum \
-              "papyrus-reader-${TAG}-windows-x64.zip" \
-              "papyrus-reader-${TAG}-macos-arm64.tar.gz" \
-              "papyrus-reader-${TAG}-linux-x64.tar.gz" > SHA256SUMS.txt
+            sha256sum papyrus-reader-* > SHA256SUMS.txt
           )
           ls -lh pkg
           cat pkg/SHA256SUMS.txt
@@ -148,12 +259,16 @@ jobs:
 
           ### Downloads
 
-          - **Windows (x86-64):** \`papyrus-reader-${RELEASE_TAG}-windows-x64.zip\`
-          - **macOS (Apple Silicon / arm64):** \`papyrus-reader-${RELEASE_TAG}-macos-arm64.tar.gz\`
-          - **Linux (x86-64, glibc / WebKit2GTK 4.1):** \`papyrus-reader-${RELEASE_TAG}-linux-x64.tar.gz\`
+          - **Windows setup (x86-64):** \`papyrus-reader-${RELEASE_TAG}-windows-x64-setup.exe\` — double-click and follow the steps.
+          - **Windows installer (MSI):** \`papyrus-reader-${RELEASE_TAG}-windows-x64.msi\`
+          - **Android APK (arm64):** \`papyrus-reader-${RELEASE_TAG}-android-arm64.apk\` — open it on your phone and confirm the install.
+          - **macOS (Apple Silicon / arm64):** \`papyrus-reader-${RELEASE_TAG}-macos-arm64.dmg\`
+          - **Linux:** \`papyrus-reader-${RELEASE_TAG}-linux-x64.deb\` and \`papyrus-reader-${RELEASE_TAG}-linux-x64.AppImage\`
           - **Checksums:** \`SHA256SUMS.txt\`
 
-          > **Note:** These CI builds are raw unsigned executables (\`tauri build --no-bundle\`). On macOS you may need \`xattr -d com.apple.quarantine ./papyrus-reader && chmod +x ./papyrus-reader\`; on Windows SmartScreen may prompt before running; on Linux ensure \`webkit2gtk-4.1\`, \`libayatana-appindicator3\`, and \`espeak-ng\` (for narration) are installed.
+          Installed the app already? Open it — when a newer version exists, a popup offers the update. The website's Download buttons also always point at this release.
+
+          > **Note:** Builds are unsigned. On Windows SmartScreen may prompt before running; on macOS you may need to allow the app in Privacy settings; on Linux ensure \`webkit2gtk-4.1\` and \`espeak-ng\` (for listening aloud) are installed. Android updates only install in place when every APK is signed with the same key — until the \`ANDROID_KEY_*\` repository secrets are set, uninstall the old build before installing a new APK.
 
           ### Highlights
 

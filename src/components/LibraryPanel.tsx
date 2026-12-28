@@ -563,8 +563,8 @@ export function LibraryPanel() {
                     <p className="text-sm font-medium">Browser preview</p>
                     <p className="mt-2 text-sm text-muted-foreground">
                       Open a PDF locally with <span className="font-medium">Open PDF</span> or drag
-                      and drop a file anywhere here. The desktop app adds a persistent library,
-                      full-text search, and Paradee 8M v1.2 narration.
+                      and drop a file anywhere here. The desktop app adds your saved library,
+                      search inside your books, and listening aloud.
                     </p>
                   </div>
                 ) : (

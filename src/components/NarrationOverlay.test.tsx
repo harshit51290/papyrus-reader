@@ -131,7 +131,7 @@ describe('NarrationOverlay', () => {
     await act(async () => {
       openOverlay();
     });
-    expect(screen.getByRole('dialog', { name: 'Narration' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Listen' })).toBeInTheDocument();
   });
 
   it('shows the sentence being read', async () => {
@@ -162,7 +162,7 @@ describe('NarrationOverlay', () => {
     });
     expect(screen.getByText('The second sentence.')).toBeInTheDocument();
     expect(screen.getByText('The third sentence.')).toBeInTheDocument();
-    expect(screen.getByText(/Still to come/)).toHaveTextContent('3 sentences');
+    expect(screen.getByText(/Coming up next/)).toHaveTextContent('3 sentences');
   });
 
   it('does not list a sentence that has already been read', async () => {
@@ -178,7 +178,7 @@ describe('NarrationOverlay', () => {
     await act(async () => {
       openOverlay();
     });
-    expect(screen.getByText(/Still to come/)).toHaveTextContent('1 sentence');
+    expect(screen.getByText(/Coming up next/)).toHaveTextContent('1 sentence');
     expect(screen.queryByText('The first sentence.')).toBeNull();
   });
 
@@ -249,14 +249,16 @@ describe('NarrationOverlay', () => {
     expect(setSpeed).toHaveBeenCalledWith('d1', 0.5);
   });
 
-  it('shows the engine self-test and its latency', async () => {
+  it('reports the voice in plain words, with no engine numbers', async () => {
     await act(async () => {
       openOverlay();
     });
 
     expect(invoke).toHaveBeenCalledWith('tts_self_test');
-    expect(screen.getByText('1234 ms')).toBeInTheDocument();
-    expect(screen.getByText('7')).toBeInTheDocument();
+    expect(screen.getByText(/voice is installed and ready/)).toBeInTheDocument();
+    expect(screen.queryByText(/1234 ms/)).toBeNull();
+    expect(screen.queryByText('Backend')).toBeNull();
+    expect(screen.queryByText('Provider')).toBeNull();
   });
 
   it('says why the engine cannot speak when it cannot', async () => {
@@ -273,8 +275,9 @@ describe('NarrationOverlay', () => {
       openOverlay();
     });
 
-    expect(screen.getByText('the voice pack is not installed')).toBeInTheDocument();
-    expect(screen.getByText('missing')).toBeInTheDocument();
+    expect(screen.getByText(/voice is not installed yet/)).toBeInTheDocument();
+    expect(screen.queryByText('missing')).toBeNull();
+    expect(screen.queryByText('the voice pack is not installed')).toBeNull();
   });
 
   it('reads only the highlighted passages when asked', async () => {
@@ -309,6 +312,6 @@ describe('NarrationOverlay', () => {
       openOverlay();
     });
 
-    expect(screen.getByRole('alert')).toHaveTextContent('the speech engine is not ready');
+    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong while reading aloud');
   });
 });

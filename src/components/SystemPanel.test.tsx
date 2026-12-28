@@ -265,10 +265,11 @@ describe('SystemPanel', () => {
     expect(setPortableMode).toHaveBeenCalledWith(true);
   });
 
-  it('says so when there is no Rust core behind the browser', () => {
+  it('says so when there is no desktop app behind the browser', () => {
     useSystem.setState({ isBrowserOnly: true });
     render(<SystemPanel />);
-    expect(screen.getByText(/need the desktop app/)).toBeInTheDocument();
+    expect(screen.getByText(/work in the desktop app/)).toBeInTheDocument();
+    expect(screen.queryByText(/Rust core/)).toBeNull();
   });
 
   it('shows the last error', () => {

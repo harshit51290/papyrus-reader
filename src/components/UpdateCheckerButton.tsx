@@ -1,16 +1,15 @@
 /**
- * Checks the public release manifest from Settings → System.
+ * Checks the latest GitHub release from Settings → System.
  *
- * A private source repository does not affect this: the manifest lives in a
- * separate public releases repository. The button reports what it found and
- * links to the download; it never installs anything without the reader.
+ * The button reports what it found and links to the download; it never
+ * installs anything without the reader.
  */
 
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { checkForUpdate, downloadFor, type UpdateCheck } from '@/lib/appUpdates';
 
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.3.0';
 
 function platform(): 'android' | 'windows' {
   return typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent)

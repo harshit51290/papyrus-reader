@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
-      content="Papyrus Reader — an offline-first PDF reader with local read-aloud, annotations and a private issue report. Your documents stay on your device."
+      content="Papyrus Reader — a calm, offline PDF reader with read-aloud, highlights and notes. Your documents stay on your device, and the app tells you when an update is ready."
     />
     <meta name="theme-color" content="#f7f4ed" />
     <title>Papyrus Reader — your PDFs, your device</title>
@@ -18,8 +18,8 @@
         <span>Papyrus Reader</span>
       </a>
       <nav aria-label="Main">
+        <a href="#download">Download</a>
         <a href="#features">Features</a>
-        <a href="#start">Get started</a>
         <a href="#privacy">Privacy</a>
         <a href="https://github.com/harshit51290/papyrus-reader">Source</a>
       </nav>
@@ -31,15 +31,95 @@
         <h1>Read your PDFs your way.<br /><em>Everything stays on your device.</em></h1>
         <p class="lede">
           Papyrus Reader is a calm, fast PDF reader with local read-aloud, highlights, notes, a
-          dictionary and study tools. No account, no cloud, no telemetry.
+          dictionary and study tools. No account, no cloud, no tracking.
         </p>
         <div class="actions">
-          <a class="primary" href="#start">Get started</a>
+          <a class="primary" id="hero-download" href="#download">Download the app</a>
           <a class="secondary" href="https://github.com/harshit51290/papyrus-reader"
             >View on GitHub</a
           >
         </div>
-        <p class="hint">Windows today · phone-ready layout · Linux and macOS from source</p>
+        <p class="hint">
+          Free for Windows and Android · macOS and Linux too · when a newer version comes out, the
+          app offers it with a friendly popup
+        </p>
+      </section>
+
+      <section id="download" class="wrap" aria-labelledby="download-title">
+        <h2 id="download-title">Download</h2>
+        <p id="latest-version" class="lede">
+          These buttons always point at the newest release — publish a new version and this page
+          follows on its own.
+        </p>
+        <div class="grid">
+          <article>
+            <h3>Windows</h3>
+            <p>
+              The setup app for Windows 10 and 11. Double-click, follow the steps, done. Your books
+              and notes stay exactly where they are.
+            </p>
+            <p>
+              <a
+                class="primary download-btn"
+                data-asset="setup"
+                href="https://github.com/harshit51290/papyrus-reader/releases/latest"
+                >Download for Windows</a
+              >
+            </p>
+            <p class="hint">
+              Prefer the other installer?
+              <a
+                data-asset="msi"
+                href="https://github.com/harshit51290/papyrus-reader/releases/latest"
+                >Download the MSI instead</a
+              >.
+            </p>
+          </article>
+          <article>
+            <h3>Android</h3>
+            <p>
+              The app for your phone. Open the file and Android will ask you to confirm the install
+              — that question is normal, and it only asks once.
+            </p>
+            <p>
+              <a
+                class="primary download-btn"
+                data-asset="apk"
+                href="https://github.com/harshit51290/papyrus-reader/releases/latest"
+                >Download for Android</a
+              >
+            </p>
+            <p class="hint">Made for arm64 phones, which is nearly every phone sold today.</p>
+          </article>
+          <article>
+            <h3>Mac &amp; Linux</h3>
+            <p>Same reader, other homes:</p>
+            <p>
+              <a
+                data-asset="dmg"
+                href="https://github.com/harshit51290/papyrus-reader/releases/latest"
+                >macOS app (Apple silicon)</a
+              >
+            </p>
+            <p>
+              <a
+                data-asset="deb"
+                href="https://github.com/harshit51290/papyrus-reader/releases/latest"
+                >Linux package (.deb)</a
+              >
+              ·
+              <a
+                data-asset="appimage"
+                href="https://github.com/harshit51290/papyrus-reader/releases/latest"
+                >Linux app (.AppImage)</a
+              >
+            </p>
+          </article>
+        </div>
+        <p class="hint">
+          Already installed? Just open the app. If a newer version exists, a popup offers it — you
+          choose when. Nothing ever updates behind your back.
+        </p>
       </section>
 
       <section id="features" class="wrap features" aria-labelledby="features-title">
@@ -48,43 +128,36 @@
           <article>
             <h3>Listen locally</h3>
             <p>
-              Paradee 8M speaks four voices on your machine; Kokoro 82M is the fallback. No service
-              call, no per-page fee.
+              A built-in voice reads your book out loud, right on your device. No internet needed
+              while you listen.
             </p>
           </article>
           <article>
             <h3>Mark up the page</h3>
             <p>
-              Highlight, underline, strike through and sketch. Notes stay linked to the exact glyphs
-              they describe.
+              Highlight, underline, strike through and sketch. Notes stay attached to the exact
+              words they describe.
             </p>
           </article>
           <article>
             <h3>Find it again</h3>
-            <p>
-              Full-text search across your library, with phrase, field and proximity queries, plus
-              saved searches.
-            </p>
+            <p>Search every book in your library at once, and keep the searches you use often.</p>
           </article>
           <article>
             <h3>Study as you read</h3>
             <p>
-              Built-in dictionary, saved words, spaced-repetition decks and deterministic study
-              tools — no model required.
+              A built-in dictionary, your saved words, and study helpers that work straight away.
             </p>
           </article>
           <article>
             <h3>Fits the phone</h3>
-            <p>
-              Compact layout, finger-sized controls and safe-area padding for notched screens.
-              Tauri's mobile entry point is wired.
-            </p>
+            <p>Made for phones too: big touch targets and a layout that fits small screens.</p>
           </article>
           <article>
             <h3>Tell us what broke</h3>
             <p>
-              Settings → System builds a redacted issue report from the local log. Nothing is
-              uploaded; you decide who receives it.
+              If something goes wrong, the app writes a short private report you can copy. Your
+              name, files and addresses are removed first — nothing is sent on its own.
             </p>
           </article>
         </div>
@@ -93,25 +166,27 @@
       <section id="start" class="wrap start" aria-labelledby="start-title">
         <h2 id="start-title">Get started</h2>
         <p>
-          Build from source with Node 20+ and Rust. The Tauri desktop build makes a native
-          installer.
+          <strong>Just download it above.</strong> On Windows, double-click the setup file. On
+          Android, open the APK and allow the install when Android asks. When a newer version comes
+          out, the app will offer it next time you open it.
         </p>
+        <p>Like building things yourself? Build from source with Node 20 and Rust:</p>
         <pre><code>git clone https://github.com/harshit51290/papyrus-reader.git
 cd papyrus-reader
 npm install
 npm run tauri:build</code></pre>
         <p class="hint">
-          Prerequisites: Node.js, Rust, and the WebView2 runtime on Windows. Read-aloud needs eSpeak
-          NG plus a voice pack — see <code>docs/OPEN-DECISIONS.md</code>.
+          Most people never need this part. Listening aloud needs the free eSpeak helper on your
+          computer — the app will remind you if it is missing.
         </p>
       </section>
 
       <section id="privacy" class="wrap privacy" aria-labelledby="privacy-title">
         <h2 id="privacy-title">Privacy, plainly</h2>
         <p>
-          There is no analytics SDK and no account. Your PDFs, notes and logs live in the app's
-          local data directory. Issue reports are built locally and copied by you; email addresses,
-          home directories and tokens are redacted first.
+          There is no account and no tracking. Your PDFs, notes and logs stay inside a folder on
+          your device that only this app uses. Issue reports are written on your device and copied
+          by you; names, home folders and secret keys are removed first.
         </p>
       </section>
     </main>
@@ -120,5 +195,51 @@ npm run tauri:build</code></pre>
       <p>Papyrus Reader · built in the open under Apache-2.0.</p>
       <p><a href="https://github.com/harshit51290/papyrus-reader">Source and issue tracker</a></p>
     </footer>
+
+    <script>
+      // Point every Download button at the newest release, automatically.
+      // The links already work without this script (they land on the latest
+      // release page); the script just skips the extra click by linking
+      // straight to the right file for each system.
+      (async () => {
+        const matchers = {
+          setup: (n) => n.endsWith('-setup.exe'),
+          msi: (n) => n.endsWith('.msi'),
+          apk: (n) => n.endsWith('.apk'),
+          dmg: (n) => n.endsWith('.dmg'),
+          deb: (n) => n.endsWith('.deb'),
+          appimage: (n) => n.endsWith('.appimage'),
+        };
+        try {
+          const res = await fetch(
+            'https://api.github.com/repos/harshit51290/papyrus-reader/releases/latest',
+            { headers: { Accept: 'application/vnd.github+json' } },
+          );
+          if (!res.ok) return;
+          const release = await res.json();
+          const assets = Array.isArray(release.assets) ? release.assets : [];
+          const find = (kind) => assets.find((a) => matchers[kind](String(a.name).toLowerCase()));
+          document.querySelectorAll('[data-asset]').forEach((el) => {
+            const asset = find(el.dataset.asset);
+            if (asset) el.href = asset.browser_download_url;
+          });
+          const setup = find('setup');
+          const heroDownload = document.getElementById('hero-download');
+          if (heroDownload && setup) {
+            heroDownload.href = setup.browser_download_url;
+            heroDownload.textContent = 'Download for Windows';
+          }
+          const versionLine = document.getElementById('latest-version');
+          if (versionLine && release.tag_name) {
+            versionLine.textContent =
+              'Latest version ' +
+              release.tag_name +
+              ' — these buttons always point at the newest release.';
+          }
+        } catch {
+          // Keep the plain latest-release links already in the page.
+        }
+      })();
+    </script>
   </body>
 </html>

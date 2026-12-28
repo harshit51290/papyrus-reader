@@ -346,18 +346,20 @@ describe('engineAvailability', () => {
   it('says nothing alarming when the engine works', () => {
     const shown = engineAvailability(AVAILABLE_ENGINE);
     expect(shown.usable).toBe(true);
-    expect(shown.detail).toContain('cpu');
+    expect(shown.detail).toContain('press Play');
+    expect(shown.detail).not.toContain('cpu');
   });
 
-  it('says why it cannot speak rather than only that it cannot', () => {
+  it('never shows internal part names or file paths to the reader', () => {
     const shown = engineAvailability({
       ...AVAILABLE_ENGINE,
       available: false,
       reason: 'no text frontend is installed',
     });
     expect(shown.usable).toBe(false);
-    expect(shown.headline).toMatch(/unavailable/i);
-    expect(shown.detail).toBe('no text frontend is installed');
+    expect(shown.headline).toMatch(/isn’t ready/i);
+    expect(shown.detail).not.toContain('frontend');
+    expect(shown.detail).toContain('eSpeak NG');
   });
 
   it('turns "not loaded yet" into an action the reader can take', () => {
@@ -366,13 +368,24 @@ describe('engineAvailability', () => {
       available: false,
       reason: 'the speech engine has not been loaded yet',
     });
-    expect(shown.detail).toContain('Press play');
+    expect(shown.detail).toContain('Press Play');
     expect(shown.detail).not.toContain('not been loaded');
   });
 
   it('still says something when the backend gave no reason at all', () => {
     const shown = engineAvailability({ ...AVAILABLE_ENGINE, available: false, reason: null });
-    expect(shown.detail).toMatch(/could not be loaded/i);
+    expect(shown.detail).toContain('Press Play');
+  });
+
+  it('hides model file paths behind a plain install message', () => {
+    const shown = engineAvailability({
+      ...AVAILABLE_ENGINE,
+      available: false,
+      reason: 'Paradee model not found at C:\\Users\\A3\\AppData\\Roaming\\voices\\kokoro.onnx',
+    });
+    expect(shown.detail).toContain('isn’t installed yet');
+    expect(shown.detail).not.toContain('C:');
+    expect(shown.detail).not.toContain('.onnx');
   });
 });
 

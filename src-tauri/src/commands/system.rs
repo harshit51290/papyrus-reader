@@ -280,6 +280,17 @@ pub fn system_save_update(
     .map_err(message)
 }
 
+/// Download a published update asset, verify its sha256, and save it.
+/// This is the one-tap path behind "Update now": the frontend never
+/// touches the bytes.
+#[tauri::command]
+pub fn system_download_update(
+    url: String,
+    sha256: Option<String>,
+) -> CmdResult<crate::services::updates::SavedUpdate> {
+    crate::services::updates::download_update(&url, sha256.as_deref()).map_err(message)
+}
+
 /// Launch the saved Windows installer. Other platforms get a clear refusal.
 #[tauri::command]
 pub fn system_install_update(path: String) -> CmdResult<()> {

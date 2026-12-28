@@ -37,15 +37,17 @@ interface Requirement {
 const HARDWARE_REQUIREMENTS: readonly Requirement[] = [
   {
     want: 'Read, search and annotate',
-    needs: '2 GB of memory and about 200 MB of disk. Any processor from the last decade.',
+    needs: 'Any computer from the last ten years works.',
   },
   {
     want: 'Hear the document read aloud',
-    needs: '4 GB of memory, a processor with AVX2, and about 120 MB of disk for the voice pack.',
+    needs:
+      'A fairly new computer with about 4 GB of memory. The voice itself is a small, one-time download.',
   },
   {
-    want: 'Hear it read aloud on a graphics card',
-    needs: '8 GB of memory and a graphics card with 4 GB of its own, on Windows or macOS.',
+    want: 'Hear it even more smoothly',
+    needs:
+      'A stronger computer with a gaming graphics card, on Windows or macOS. Most people never need this.',
   },
 ];
 
@@ -130,15 +132,15 @@ export function WelcomeScreen({ onFinish }: { onFinish?: () => void }) {
             What the voice pack is
           </h2>
           <p className="text-sm text-muted-foreground">
-            The voice pack is the speech model that turns a page of text into a voice. It is about
-            120 MB and it is downloaded once, when you first ask to hear something read aloud. Until
-            then Papyrus is a perfectly good silent reader, and the pack is never downloaded without
-            you choosing to.
+            Think of the voice pack as the voice itself — a small program that turns the words on
+            the page into sound. The main voice is only about 8.5 MB, and it downloads once, the
+            first time you ask to hear something read aloud. Until then Papyrus is a perfectly good
+            silent reader, and nothing downloads unless you choose it.
           </p>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
-            It is fetched from the model publisher, over the internet, and checked against a
-            checksum before it is installed.
+            It comes from the internet, and the app checks it carefully before putting it on your
+            computer.
           </p>
         </section>
 
@@ -146,7 +148,7 @@ export function WelcomeScreen({ onFinish }: { onFinish?: () => void }) {
         <section className="space-y-2">
           <h2 className="flex items-center gap-2 text-sm font-medium">
             <HardDrive className="h-4 w-4" strokeWidth={1.5} aria-hidden />
-            What your machine needs
+            What your computer needs
           </h2>
           <table className="w-full text-left text-sm">
             <caption className="sr-only">What each capability needs</caption>
@@ -172,9 +174,8 @@ export function WelcomeScreen({ onFinish }: { onFinish?: () => void }) {
             </tbody>
           </table>
           <p className="text-xs text-muted-foreground">
-            This table is what the app needs. It is not a reading of your computer — Papyrus does
-            not inspect your hardware, so it cannot tell you whether this machine qualifies. If
-            reading aloud stutters, the voice pack is the first thing to try.
+            This is only a rough guide — the app never checks your computer. If listening sounds
+            rough, adding the voice pack is the first thing to try.
           </p>
         </section>
 

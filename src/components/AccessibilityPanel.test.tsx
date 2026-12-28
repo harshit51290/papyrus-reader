@@ -135,8 +135,9 @@ describe('AccessibilityPanel', () => {
     render(<AccessibilityPanel />);
 
     expect(screen.getByText(/Contrast of the paper theme/i)).toBeInTheDocument();
-    // The ratio is printed, so the claim can be checked.
-    expect(screen.getByText(/Body text \d+\.\d:1/)).toBeInTheDocument();
+    // Said plainly: readable or not, without ratios or standard names.
+    expect(screen.getByText(/Text is easy to read on this paper colour/)).toBeInTheDocument();
+    expect(screen.queryByText(/WCAG/)).toBeNull();
   });
 
   it('offers the colourblind-safe palette', async () => {

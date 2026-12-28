@@ -6,8 +6,8 @@ import { POLL_INTERVAL_MS, useNarration } from '@/store/narration';
 import {
   SPEED_STEPS,
   canResumeFollow,
-  engineDisplayName,
   isTauri,
+  plainNarrationMessage,
   speedLabel,
   voiceAccentLabel,
   type NarrationState,
@@ -18,7 +18,7 @@ const STATE_LABEL: Record<NarrationState, string> = {
   idle: 'Not reading',
   playing: 'Reading',
   paused: 'Paused',
-  exhausted: 'End of supplied pages',
+  exhausted: 'Nothing more loaded — turn the page',
 };
 
 /**
@@ -103,12 +103,12 @@ export function AudioDock() {
       <button
         type="button"
         onClick={() => setAudioDockOpen(true)}
-        aria-label="Show audio dock"
-        title="Show read-aloud bar"
+        aria-label="Show listening bar"
+        title="Show listening bar"
         className="fixed bottom-3 right-3 z-30 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground shadow-md hover:bg-muted"
       >
         <Volume2 className="h-3.5 w-3.5 text-accent" aria-hidden />
-        {sound ? 'Reading…' : 'Audio'}
+        {sound ? 'Listening…' : 'Listen'}
       </button>
     );
   }
@@ -188,19 +188,11 @@ export function AudioDock() {
           >
             {voices.map((voice) => (
               <option key={voice.id} value={voice.id} disabled={!voice.installed}>
-                {voice.name} ({voiceAccentLabel(voice.accent)} · {engineDisplayName(voice.engine)})
-                {voice.installed ? '' : ' — not installed'}
+                {voice.name} ({voiceAccentLabel(voice.accent)}){voice.installed ? '' : ' — not yet'}
               </option>
             ))}
           </select>
         </label>
-      )}
-
-      {/* Engine badge when Paradee or Kokoro is loaded */}
-      {status.engine.available && (
-        <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent">
-          {engineDisplayName(status.engine.backend)}
-        </span>
       )}
 
       {isTauri() && !paradeeInstalled && (
@@ -210,20 +202,22 @@ export function AudioDock() {
           disabled={installingParadee}
           className="rounded-md border border-accent px-2 py-1 text-xs font-medium text-accent hover:bg-accent/10 disabled:opacity-50"
         >
-          {installingParadee ? 'Installing Paradee 1.2…' : 'Install Paradee 1.2 (8.5 MB)'}
+          {installingParadee ? 'Adding the voice…' : 'Add the voice (8.5 MB)'}
         </button>
       )}
 
       <span
-        role={!shown.usable ? 'status' : undefined}
-        className="min-w-[8rem] flex-1 truncate text-xs text-muted-foreground"
+        role={error ? 'alert' : !shown.usable ? 'status' : undefined}
+        className={`min-w-[8rem] flex-1 truncate text-xs ${error ? 'text-destructive' : 'text-muted-foreground'}`}
       >
-        {status.text ||
-          (shown.usable
-            ? STATE_LABEL[status.state]
-            : !isTauri() && status.engine.reason?.includes('not been loaded')
-              ? 'Read aloud (Paradee 8M v1.2) runs in the desktop app.'
-              : shown.detail)}
+        {error
+          ? plainNarrationMessage(error)
+          : status.text ||
+            (shown.usable
+              ? STATE_LABEL[status.state]
+              : !isTauri() && status.engine.reason?.includes('not been loaded')
+                ? 'Listening works in the desktop app. In the browser, you can still read along.'
+                : shown.detail)}
       </span>
 
       <SleepTimerMenu
@@ -242,14 +236,8 @@ export function AudioDock() {
         </button>
       )}
 
-      <span className="text-xs text-muted-foreground">
-        {shown.usable ? STATE_LABEL[status.state] : shown.headline}
-      </span>
-
-      {error && (
-        <span role="alert" className="max-w-xs truncate text-xs text-destructive">
-          {error}
-        </span>
+      {shown.usable && (
+        <span className="text-xs text-muted-foreground">{STATE_LABEL[status.state]}</span>
       )}
 
       <button
@@ -258,8 +246,8 @@ export function AudioDock() {
           setClosingHint(true);
           setAudioDockOpen(false);
         }}
-        aria-label="Hide audio dock"
-        title={closingHint ? 'Audio dock hidden' : 'Hide audio dock'}
+        aria-label="Hide listening bar"
+        title={closingHint ? 'Listening bar hidden' : 'Hide listening bar'}
         className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         <X className="h-4 w-4" aria-hidden />

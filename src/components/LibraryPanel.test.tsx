@@ -386,7 +386,7 @@ describe('the library panel', () => {
 
     expect(await screen.findByText('Browser preview')).toBeInTheDocument();
     expect(
-      screen.getByText(/The desktop app adds a persistent library, full-text search, and Paradee 8M v1\.2 narration\./),
+      screen.getByText(/The desktop app adds your saved library, search inside your books, and listening aloud\./),
     ).toBeInTheDocument();
     expect(screen.queryByText('Nothing here. Import a PDF, or clear the filters.')).toBeNull();
   });

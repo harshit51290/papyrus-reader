@@ -145,6 +145,18 @@ h1 em {
   color: var(--muted);
   font-size: 0.86rem;
 }
+.download-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border-radius: 10px;
+  font-weight: 650;
+  text-decoration: none;
+}
+article .hint a {
+  color: var(--accent);
+}
 
 section {
   padding: 3.5rem 0;

@@ -1,7 +1,7 @@
 /** Tests for in-app update notification and installation. */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import {
   assetFileName,
   downloadAndInstall,
@@ -30,8 +30,8 @@ const manifest: UpdateManifest = {
   publishedAt: '',
   notes: '',
   apkUrl: null,
-  windowsUrl: 'https://github.com/harshit51290/papyrus-reader-releases/releases/tag/v2.0.0/app.msi',
-  releaseUrl: 'https://github.com/harshit51290/papyrus-reader-releases/releases/tag/v2.0.0',
+  windowsUrl: 'https://github.com/harshit51290/papyrus-reader/releases/download/v2.0.0/app.msi',
+  releaseUrl: 'https://github.com/harshit51290/papyrus-reader/releases/tag/v2.0.0',
   sha256: 'a'.repeat(64),
   autoInstall: false,
 };
@@ -76,6 +76,18 @@ describe('download and install', () => {
     expect(outcome.state).toBe('skipped');
     expect(outcome.message).toContain('No installer');
   });
+
+  it('downloads and installs in one tap, entirely on the Rust side', async () => {
+    tauri = true;
+    invoke.mockResolvedValueOnce({ path: 'C:\\updates\\app.msi' }).mockResolvedValueOnce(undefined);
+    const outcome = await downloadAndInstall(manifest, 'windows');
+    expect(outcome.state).toBe('installing');
+    expect(invoke).toHaveBeenCalledWith('system_download_update', {
+      url: manifest.windowsUrl,
+      sha256: manifest.sha256,
+    });
+    expect(invoke).toHaveBeenCalledWith('system_install_update', { path: 'C:\\updates\\app.msi' });
+  });
 });
 
 describe('launch notification', () => {
@@ -83,13 +95,28 @@ describe('launch notification', () => {
     toast.mockClear();
   });
 
-  it('announces a new version once in the desktop app', async () => {
+  it('shows the popup for a new version and remembers the dismissal', async () => {
     tauri = true;
     localStorage.clear();
     mockedCheck.mockResolvedValue({ state: 'update', manifest });
-    renderHook(() => useAutoUpdate());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Version 2.0.0 is available.'));
+    const { result } = renderHook(() => useAutoUpdate());
+    await waitFor(() => expect(result.current.pending?.version).toBe('2.0.0'));
+    // Shown, not yet dismissed: closing the app here re-asks next launch.
+    expect(localStorage.getItem(NOTIFIED_KEY)).toBeNull();
+    act(() => result.current.dismiss());
+    expect(result.current.pending).toBeNull();
     expect(localStorage.getItem(NOTIFIED_KEY)).toBe('2.0.0');
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('does not re-show a dismissed version', async () => {
+    tauri = true;
+    localStorage.setItem(NOTIFIED_KEY, '2.0.0');
+    mockedCheck.mockResolvedValue({ state: 'update', manifest });
+    const { result } = renderHook(() => useAutoUpdate());
+    await waitFor(() => expect(mockedCheck).toHaveBeenCalled());
+    await act(async () => {});
+    expect(result.current.pending).toBeNull();
   });
 
   it('stays silent in a browser build', async () => {
