@@ -61,6 +61,7 @@ const { FakeTextLayer } = vi.hoisted(() => {
 
 vi.mock('@/lib/pdf', () => ({
   getPdfJs: vi.fn(async () => ({ TextLayer: FakeTextLayer })),
+  getPageTextContent: vi.fn((page: PDFPageProxy) => page.getTextContent()),
 }));
 
 // Imported after the mock so the component picks the stand-in up.

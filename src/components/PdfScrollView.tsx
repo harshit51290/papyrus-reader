@@ -172,7 +172,7 @@ export function PdfScrollView({
       if (!el) return;
 
       setScrollTop(el.scrollTop);
-      setProgress(scrollProgress(layout, el.scrollTop));
+      setProgress(scrollProgress(layout, el.scrollTop, el.clientHeight));
       if (onPageVisible) onPageVisible(pageAtScrollTop(layout, el.scrollTop) + 1);
     });
   }, [layout, onPageVisible]);
@@ -184,35 +184,32 @@ export function PdfScrollView({
     [],
   );
 
-  // Scroll to the requested page when it changes from outside (TOC, page
-  // field, search chip). Guarded so ordinary scrolling does not fight it.
-  const lastScrolledTo = useRef(page);
+  // Scroll to the requested page when it changes externally or on initial layout arrival.
+  const lastScrolledTo = useRef<number | null>(null);
+  const prevZoomRef = useRef(zoom);
   useEffect(() => {
     const el = containerRef.current;
     if (!el || layout.offsets.length === 0) return;
     if (lastScrolledTo.current === page) return;
+    if (page > layout.offsets.length) return;
     lastScrolledTo.current = page;
 
     el.scrollTo({ top: offsetForPage(layout, page - 1), behavior: 'auto' });
     setScrollTop(el.scrollTop);
+    setProgress(scrollProgress(layout, el.scrollTop, el.clientHeight));
   }, [page, layout]);
 
-  // A zoom changes the layout, which changes *which page is under the viewport*
-  // even though nothing scrolled. Without this the page counter keeps whatever
-  // it read before the zoom: zoom in and the same pixel offset lands on an
-  // earlier page, so the counter drifts from the page actually on screen — and
-  // a citation drawn from the counter then names the wrong page.
+  // Only resync visible page when zoom actually changed (not on initial mount for page > 1).
   useEffect(() => {
     const el = containerRef.current;
     if (!el || layout.offsets.length === 0) return;
+    if (prevZoomRef.current === zoom) return;
+    prevZoomRef.current = zoom;
 
     const visible = pageAtScrollTop(layout, el.scrollTop) + 1;
-    // Claim the position before reporting it: the `page` effect above would
-    // otherwise treat the incoming value as a navigation request and jump the
-    // reader to this page's top, when they are already looking at it.
     lastScrolledTo.current = visible;
     onPageVisible?.(visible);
-  }, [layout, onPageVisible]);
+  }, [zoom, layout, onPageVisible]);
 
   const pages = useMemo(() => {
     const out: React.ReactElement[] = [];
@@ -228,8 +225,6 @@ export function PdfScrollView({
             document={doc}
             pageNumber={pageNumber}
             zoom={zoom}
-            // Per page, so auto-rotation can stand a landscape page upright
-            // without standing the whole document up.
             rotation={sizes[i] ? turnFor(sizes[i]) : rotation}
             tint={tint}
             annotations={annotationsByPage?.get(pageNumber) ?? EMPTY_ANNOTATIONS}
@@ -237,8 +232,8 @@ export function PdfScrollView({
             highlight={highlightsByPage?.get(pageNumber) ?? EMPTY_HIGHLIGHTS}
             wordHighlight={wordHighlightsByPage?.get(pageNumber) ?? null}
             focusParagraph={focusParagraphByPage?.get(pageNumber) ?? null}
-            onParagraphs={(boundaries) => onParagraphs?.(pageNumber, boundaries)}
-            onTextMap={(map) => onTextMap?.(pageNumber, map)}
+            onParagraphs={onParagraphs ? (boundaries) => onParagraphs(pageNumber, boundaries) : undefined}
+            onTextMap={onTextMap ? (map) => onTextMap(pageNumber, map) : undefined}
             placeholderHeight={layout.heights[i]}
             className="relative overflow-hidden rounded-sm bg-white shadow-lg"
           />
@@ -269,7 +264,7 @@ export function PdfScrollView({
       <div
         ref={containerRef}
         onScroll={onScroll}
-        className="scrollbar-slim h-full overflow-y-auto overflow-x-hidden bg-muted/30"
+        className="scrollbar-slim h-full overflow-y-auto overflow-x-auto bg-muted/30"
       >
         {/* The spacer gives the scrollbar the full document height. */}
         <div className="relative w-full" style={{ height: layout.totalHeight }}>

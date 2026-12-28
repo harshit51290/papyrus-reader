@@ -114,8 +114,10 @@ export function SleepTimerMenu({
   onExpire,
   onFade,
 }: SleepTimerMenuProps) {
-  const [choice, setChoice] = useState<SleepTimerChoice>({ kind: 'off' });
-  const [deadline, setDeadline] = useState<number | null>(null);
+  const [choice, setChoice] = useState<SleepTimerChoice>(
+    () => readStoredTimer()?.choice ?? { kind: 'off' },
+  );
+  const [deadline, setDeadline] = useState<number | null>(() => readStoredTimer()?.deadline ?? null);
   const [now, setNow] = useState(() => Date.now());
   const [open, setOpen] = useState(false);
 
@@ -127,14 +129,6 @@ export function SleepTimerMenu({
    * again in between.
    */
   const firedRef = useRef(false);
-
-  // Restore a timer that was running when the window was last closed.
-  useEffect(() => {
-    const stored = readStoredTimer();
-    if (stored === null) return;
-    setChoice(stored.choice);
-    setDeadline(stored.deadline);
-  }, []);
 
   // Keep the stored timer in step with the running one.
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BookOpen, Download, HardDrive, Mic, WifiOff } from 'lucide-react';
 
 /**
@@ -49,9 +50,23 @@ const HARDWARE_REQUIREMENTS: readonly Requirement[] = [
 ];
 
 export function WelcomeScreen({ onFinish }: { onFinish?: () => void }) {
+  useEffect(() => {
+    if (!onFinish) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onFinish();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onFinish]);
+
   return (
     <div
       role="dialog"
+      aria-modal="true"
       aria-label="Welcome to Papyrus Reader"
       className="flex h-full flex-col overflow-y-auto bg-surface px-6 py-8 text-foreground"
     >

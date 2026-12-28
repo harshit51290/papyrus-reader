@@ -1,3 +1,4 @@
+import { isTauri } from '@/lib/tauriEnv';
 /**
  * Read-aloud vocabulary and pure logic (features 258, 259, 261, 262, 277–280,
  * 296, 300–302, 305).
@@ -89,6 +90,28 @@ export interface NarrationCacheStats {
   readonly bytes: number;
   readonly max_bytes: number;
   readonly oldest_used_at: string | null;
+}
+
+/** One selectable narration voice exposed by the backend. */
+export interface VoiceOption {
+  readonly id: string;
+  readonly name: string;
+  readonly accent: string;
+  readonly gender: string;
+  readonly description: string;
+  readonly engine: string;
+  readonly installed: boolean;
+}
+
+/** Voice catalog and installation state snapshot from `tts_list_voices`. */
+export interface VoiceCatalog {
+  readonly activeEngine: string | null;
+  readonly selectedVoice: string;
+  readonly modelInstalled: boolean;
+  readonly paradeeInstalled: boolean;
+  readonly kokoroInstalled: boolean;
+  readonly espeakAvailable: boolean;
+  readonly voices: readonly VoiceOption[];
 }
 
 // ── Parsing at the boundary ────────────────────────────────────────────
@@ -486,9 +509,7 @@ export function highlightScope({
 // ── IPC ────────────────────────────────────────────────────────────────
 
 /** True when running inside a Tauri window rather than a plain browser. */
-export function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
+export { isTauri };
 
 /**
  * Calls a narration command.
@@ -602,4 +623,94 @@ export function narrationCacheStats() {
 /** Empties the chunk cache (feature 281). */
 export function clearNarrationCache() {
   return call<number>('tts_clear_cache');
+}
+
+/** Reads an IPC payload as a {@link VoiceCatalog}, or `null` if malformed. */
+export function parseVoiceCatalog(value: unknown): VoiceCatalog | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  if (raw.activeEngine !== null && typeof raw.activeEngine !== 'string') return null;
+  if (typeof raw.selectedVoice !== 'string') return null;
+  if (typeof raw.modelInstalled !== 'boolean') return null;
+  if (typeof raw.paradeeInstalled !== 'boolean') return null;
+  if (typeof raw.kokoroInstalled !== 'boolean') return null;
+  if (typeof raw.espeakAvailable !== 'boolean') return null;
+  if (!Array.isArray(raw.voices)) return null;
+
+  const voices: VoiceOption[] = [];
+  for (const item of raw.voices) {
+    if (typeof item !== 'object' || item === null) return null;
+    const v = item as Record<string, unknown>;
+    if (
+      typeof v.id !== 'string' ||
+      typeof v.name !== 'string' ||
+      typeof v.accent !== 'string' ||
+      typeof v.gender !== 'string' ||
+      typeof v.description !== 'string' ||
+      typeof v.engine !== 'string' ||
+      typeof v.installed !== 'boolean'
+    ) {
+      return null;
+    }
+    voices.push({
+      id: v.id,
+      name: v.name,
+      accent: v.accent,
+      gender: v.gender,
+      description: v.description,
+      engine: v.engine,
+      installed: v.installed,
+    });
+  }
+
+  return {
+    activeEngine: raw.activeEngine,
+    selectedVoice: raw.selectedVoice,
+    modelInstalled: raw.modelInstalled,
+    paradeeInstalled: raw.paradeeInstalled,
+    kokoroInstalled: raw.kokoroInstalled,
+    espeakAvailable: raw.espeakAvailable,
+    voices,
+  };
+}
+
+/** Human-readable accent label for a voice option. */
+export function voiceAccentLabel(accent: string): string {
+  const lower = accent.toLowerCase();
+  if (lower === 'en-us') return 'US';
+  if (lower === 'en-gb') return 'UK';
+  return accent.toUpperCase();
+}
+
+/** Human-readable engine label for badges. */
+export function engineDisplayName(backend: string): string {
+  if (backend === 'paradee-8m') return 'Paradee 1.2';
+  if (backend === 'kokoro-82m') return 'Kokoro';
+  return backend;
+}
+
+/** Lists Paradee 8M v1.2 and installed Kokoro voices with engine status. */
+export function listNarrationVoices(documentId?: string) {
+  return call<VoiceCatalog>(
+    'tts_list_voices',
+    documentId ? { documentId } : undefined,
+  );
+}
+
+/** Persists the active narration voice globally or for one document. */
+export function setNarrationVoice(voice: string, documentId?: string) {
+  return call<string>(
+    'tts_set_voice',
+    documentId ? { voice, documentId } : { voice },
+  );
+}
+
+/** Downloads and verifies Paradee 8M v1.2 (8.5 MB) and reloads the engine. */
+export function installParadeePack() {
+  return call<string>('tts_install_paradee');
+}
+
+/** Synthesizes and plays a single word using the active narration engine. */
+export function speakNarrationWord(word: string, voice?: string) {
+  return call<boolean>('tts_speak_word', voice ? { word, voice } : { word });
 }

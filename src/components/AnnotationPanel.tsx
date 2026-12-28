@@ -88,7 +88,7 @@ export interface AnnotationPanelProps {
   onSelect: (id: string | null) => void;
   onClose: () => void;
   /**
-   * The drawing tool the reader has chosen (features 461Ã¢â‚¬â€œ474).
+   * The drawing tool the reader has chosen (features 461–474).
    *
    * The tool lives with the page rather than in the panel, because it is the
    * page that has to behave differently while it is in force: with a pen
@@ -157,7 +157,7 @@ export function AnnotationPanel({
    * The document's author, for the per-row citation buttons (feature 507).
    *
    * `null` until the properties land; the empty string when they could not be
-   * read or the file carries none Ã¢â‚¬â€ the citation then says whose work it is
+   * read or the file carries none — the citation then says whose work it is
    * honestly ("Unknown") instead of inventing one. The year is always null:
    * PDF metadata carries no publication year.
    */
@@ -185,7 +185,7 @@ export function AnnotationPanel({
 
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
 
-  // Ã¢â€â‚¬Ã¢â€â‚¬ The drawing tools (features 461Ã¢â‚¬â€œ474) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+  // ── The drawing tools (features 461–474) ─────────────────────────────
 
   /** The pen's colour, shared by every tool that draws in a colour. */
   const [inkColor, setInkColor] = useState<string>(DEFAULT_HIGHLIGHT_COLOR);
@@ -197,7 +197,7 @@ export function AnnotationPanel({
    *
    * Loaded rather than derived from the listing: the panel's listing is
    * filtered, so a layer whose marks are all filtered out would disappear
-   * from a derived list Ã¢â‚¬â€ and a layer the reader cannot see is a layer they
+   * from a derived list — and a layer the reader cannot see is a layer they
    * cannot switch back on.
    */
   const [layers, setLayers] = useState<Layer[]>([]);
@@ -210,7 +210,7 @@ export function AnnotationPanel({
    * Whether the panel is still on screen.
    *
    * A lookup that answers after the reader has closed the panel must not write
-   * to a component that is no longer there Ã¢â‚¬â€ and in a test it must not write
+   * to a component that is no longer there — and in a test it must not write
    * outside the test's own act(), which is what a late answer amounts to.
    */
   const mounted = useRef(true);
@@ -437,11 +437,11 @@ export function AnnotationPanel({
   return (
     <aside
       aria-label="Annotations"
-      className="flex w-80 shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-surface"
+      className="panel-surface flex w-80 shrink-0 flex-col overflow-hidden border-l border-border bg-surface"
     >
-      <div className="flex items-center justify-between border-b border-border px-4 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
         <h2 className="text-sm font-medium">Annotations</h2>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={exportMarkdown}
@@ -456,7 +456,7 @@ export function AnnotationPanel({
             onClick={() => void copyMarginReview()}
             disabled={highlightCount === 0}
             aria-label="Copy margin review outline"
-            title="Copy margin review outline (feature 503)"
+            title="Copy margin review outline"
             className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
           >
             <List className="h-4 w-4" aria-hidden />
@@ -466,7 +466,7 @@ export function AnnotationPanel({
             onClick={() => void copyNewDocument()}
             disabled={highlightCount === 0}
             aria-label="Copy all highlights as a new document"
-            title="Copy highlights as a new Markdown document (feature 504)"
+            title="Copy highlights as a new Markdown document"
             className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
           >
             <FileText className="h-4 w-4" aria-hidden />
@@ -476,7 +476,7 @@ export function AnnotationPanel({
             onClick={() => void copyQuotes()}
             disabled={highlightCount === 0}
             aria-label="Copy all highlights as quotes"
-            title="Copy highlights as quotes with page numbers (feature 505)"
+            title="Copy highlights as quotes with page numbers"
             className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Quote className="h-4 w-4" aria-hidden />
@@ -504,13 +504,13 @@ export function AnnotationPanel({
             type="search"
             value={query.text ?? ''}
             onChange={(e) => set('text', e.target.value)}
-            placeholder="Search highlightsÃ¢â‚¬Â¦"
+            placeholder="Search highlights…"
             className="w-full rounded-md border border-border bg-background py-1 pl-7 pr-2 text-xs text-foreground placeholder:text-muted-foreground"
           />
         </label>
       </div>
 
-      {/* Features 481Ã¢â‚¬â€œ483, 500. */}
+      {/* Features 481–483, 500. */}
       <div className="flex items-center gap-1.5 border-b border-border px-3 py-1.5">
         <FilterSelect
           label="Sort"
@@ -560,7 +560,7 @@ export function AnnotationPanel({
           <button
             key={preset.value}
             type="button"
-            title={`${preset.name} Ã¢â‚¬â€ click to filter, shift-click to recolour all`}
+            title={`${preset.name} — click to filter, shift-click to recolour all`}
             aria-label={`Filter by ${preset.name}`}
             aria-pressed={query.color === preset.value}
             onClick={(e) => {
@@ -579,7 +579,7 @@ export function AnnotationPanel({
         ))}
       </div>
 
-      {/* Features 461Ã¢â‚¬â€œ474: the drawing tools. */}
+      {/* Features 461–474: the drawing tools. */}
       <div className="border-b border-border px-3 py-2">
         <div className="mb-1 flex items-center justify-between">
           <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Tools</span>
@@ -701,7 +701,7 @@ export function AnnotationPanel({
           </select>
         </div>
 
-        {/* Features 470Ã¢â‚¬â€œ472: the stamps. */}
+        {/* Features 470–472: the stamps. */}
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
           {BUILT_IN_STAMPS.map((stamp) => (
             <StampButton
@@ -715,7 +715,7 @@ export function AnnotationPanel({
             <button
               key={signature.id}
               type="button"
-              aria-label={`Sign with Ã¢â‚¬Å“${signature.name}Ã¢â‚¬Â`}
+              aria-label={`Sign with “${signature.name}”`}
               title={signature.name}
               aria-pressed={tool.kind === 'signature' && tool.signature.id === signature.id}
               onClick={() => chooseTool({ kind: 'signature', signature, color: inkColor })}
@@ -732,7 +732,7 @@ export function AnnotationPanel({
         </div>
       </div>
 
-      {/* Features 477Ã¢â‚¬â€œ479: the layers. */}
+      {/* Features 477–479: the layers. */}
       {layers.length > 0 && (
         <div className="border-b border-border px-3 py-2">
           <div className="mb-1 flex items-center justify-between">
@@ -792,7 +792,7 @@ export function AnnotationPanel({
         </div>
       )}
 
-      {/* Features 491Ã¢â‚¬â€œ494: the file formats. */}
+      {/* Features 491–494: the file formats. */}
       <div className="flex items-center gap-1 border-b border-border px-3 py-1.5">
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">File</span>
         <button
@@ -844,7 +844,7 @@ export function AnnotationPanel({
                 <span className="min-w-0 flex-1 truncate text-foreground">{signature.name}</span>
                 <button
                   type="button"
-                  aria-label={`Delete the signature Ã¢â‚¬Å“${signature.name}Ã¢â‚¬Â`}
+                  aria-label={`Delete the signature “${signature.name}”`}
                   title="Delete"
                   onClick={() => void deleteSignature(signature.id)}
                   className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-destructive"
@@ -867,7 +867,7 @@ export function AnnotationPanel({
           aria-pressed={showingTrash}
           // The count lives outside the button's own text, so the accessible
           // name can say what the control *does* while the visible label stays
-          // the word "Trash" Ã¢â‚¬â€ which is what the label-in-name rule requires.
+          // the word "Trash" — which is what the label-in-name rule requires.
           aria-label="Toggle trash view"
           className={[
             'flex items-center gap-1 rounded px-1.5 py-0.5',
@@ -887,12 +887,12 @@ export function AnnotationPanel({
       <div className="scrollbar-slim min-h-0 flex-1 overflow-y-auto">
         {annotationsAreEphemeral() && (
           <p className="border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground">
-            Highlights in this preview are kept for the session only Ã¢â‚¬â€ they are saved in the desktop
+            Highlights in this preview are kept for the session only — they are saved in the desktop
             app.
           </p>
         )}
 
-        {loading && <p className="px-3 py-3 text-xs text-muted-foreground">LoadingÃ¢â‚¬Â¦</p>}
+        {loading && <p className="px-3 py-3 text-xs text-muted-foreground">Loading…</p>}
 
         {!loading && filtered.length === 0 && (
           <p className="px-3 py-3 text-xs text-muted-foreground">
@@ -955,7 +955,7 @@ export function AnnotationPanel({
  * One annotation: its passage, its note, and the controls to change either.
  *
  * The note is a textarea with debounced auto-save (feature 495) that also saves on blur. `onKeyDown` stops Enter from
- * inserting a newline only when the reader holds a modifier Ã¢â‚¬â€ a note can be more
+ * inserting a newline only when the reader holds a modifier — a note can be more
  * than one line, and blocking plain Enter would be a small trap.
  */
 function AnnotationRow({
@@ -991,7 +991,7 @@ function AnnotationRow({
   /**
    * Set when the reader abandons an edit with Escape.
    *
-   * Escape reverts the *text* and then blurs the field Ã¢â‚¬â€ and the blur is what
+   * Escape reverts the *text* and then blurs the field — and the blur is what
    * commits it. Without this flag the commit runs against the value the field
    * held a moment ago and saves the very text the reader just discarded.
    *
@@ -1000,11 +1000,12 @@ function AnnotationRow({
    */
   const discarding = useRef(false);
 
-  // Re-sync when the row is reused for a different annotation Ã¢â‚¬â€ the list is
-  // keyed by id, so this only fires on a genuine change.
-  if (note !== annotation.content && document.activeElement?.tagName !== 'TEXTAREA') {
-    setNote(annotation.content);
-  }
+  // Re-sync when the annotation content changes externally while not editing.
+  useEffect(() => {
+    if (document.activeElement?.tagName !== 'TEXTAREA') {
+      setNote(annotation.content);
+    }
+  }, [annotation.id, annotation.content]);
 
   const commitNote = () => {
     if (discarding.current) {
@@ -1063,8 +1064,8 @@ function AnnotationRow({
           // The passage, not just the page: a page often carries several
           // highlights, and three fields all labelled "Note on page 12" tell the
           // reader nothing about which is which.
-          aria-label={`Note on the highlight Ã¢â‚¬Å“${excerpt(annotation.selected_text)}Ã¢â‚¬Â on page ${annotation.page_number}`}
-          placeholder="Add a noteÃ¢â‚¬Â¦"
+          aria-label={`Note on the highlight “${excerpt(annotation.selected_text)}” on page ${annotation.page_number}`}
+          placeholder="Add a note…"
           rows={2}
           onChange={(e) => {
             setNote(e.target.value);
@@ -1078,7 +1079,7 @@ function AnnotationRow({
             if (e.key === 'Escape') {
               e.stopPropagation();
               discarding.current = true;
-              // Feature 495: drop the pending auto-save Ã¢â‚¬â€ it holds what Escape discards.
+              // Feature 495: drop the pending auto-save — it holds what Escape discards.
               onCancelAutoSave(annotation.id);
               setNote(annotation.content);
               (e.target as HTMLTextAreaElement).blur();
@@ -1212,12 +1213,13 @@ function StampButton({
  * The signature pad (feature 473).
  *
  * A canvas the reader draws on with a mouse, a finger or a stylus. The ink is
- * captured as a PNG and stored as a *signature* Ã¢â‚¬â€ a tool, not an annotation Ã¢â‚¬â€
+ * captured as a PNG and stored as a *signature* — a tool, not an annotation —
  * so it can be stamped again on every page that needs it.
  */
 function SignaturePad({ onSave }: { onSave: (name: string, pngBase64: string) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
+  const hasInk = useRef(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -1227,29 +1229,58 @@ function SignaturePad({ onSave }: { onSave: (name: string, pngBase64: string) =>
     return canvas.getContext('2d');
   };
 
+  const point = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: event.nativeEvent.offsetX, y: event.nativeEvent.offsetY };
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? canvas.width / rect.width : 1;
+    const scaleY = rect.height > 0 ? canvas.height / rect.height : 1;
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY,
+    };
+  };
+
   const start = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const ctx = context();
     if (!ctx) return;
     event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const { x, y } = point(event);
     drawing.current = true;
     ctx.beginPath();
-    ctx.moveTo(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
+    ctx.moveTo(x, y);
   };
 
   const move = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const ctx = context();
     if (!ctx || !drawing.current) return;
-    ctx.lineTo(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
+    const { x, y } = point(event);
+    ctx.lineTo(x, y);
     ctx.stroke();
+    hasInk.current = true;
   };
 
   const stop = () => {
     drawing.current = false;
   };
 
+  const clear = () => {
+    const canvas = canvasRef.current;
+    const ctx = context();
+    if (canvas && ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    hasInk.current = false;
+  };
+
   const save = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (!hasInk.current) {
+      toast.error('Draw a signature before saving');
+      return;
+    }
     let dataUrl = '';
     try {
       dataUrl = typeof canvas.toDataURL === 'function' ? canvas.toDataURL('image/png') : '';
@@ -1264,6 +1295,7 @@ function SignaturePad({ onSave }: { onSave: (name: string, pngBase64: string) =>
     setBusy(true);
     onSave(name.trim() || 'Signature', base64);
     setName('');
+    clear();
     setBusy(false);
   };
 
@@ -1278,6 +1310,7 @@ function SignaturePad({ onSave }: { onSave: (name: string, pngBase64: string) =>
         onPointerDown={start}
         onPointerMove={move}
         onPointerUp={stop}
+        onPointerCancel={stop}
         onPointerLeave={stop}
         className="mt-1 w-full cursor-crosshair touch-none rounded border border-border bg-background"
       />
@@ -1290,6 +1323,13 @@ function SignaturePad({ onSave }: { onSave: (name: string, pngBase64: string) =>
           aria-label="Name for the signature"
           className="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-0.5 text-[11px] text-foreground"
         />
+        <button
+          type="button"
+          onClick={clear}
+          className="rounded border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          Clear
+        </button>
         <button
           type="button"
           onClick={save}
@@ -1370,12 +1410,12 @@ function message(e: unknown): string {
 /**
  * A short, quotable excerpt of a passage, for the note field's label.
  *
- * Truncated so the label stays readable, and with the quote marks removed Ã¢â‚¬â€
+ * Truncated so the label stays readable, and with the quote marks removed —
  * they are added by the template, and a passage that already contains them
  * would produce a confusing double set.
  */
 function excerpt(text: string, limit = 40): string {
-  const clean = text.replace(/[Ã¢â‚¬Å“Ã¢â‚¬Â"]/g, '').replace(/\s+/g, ' ').trim();
+  const clean = text.replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim();
   if (clean.length === 0) return 'this highlight';
-  return clean.length <= limit ? clean : `${clean.slice(0, limit - 1)}Ã¢â‚¬Â¦`;
+  return clean.length <= limit ? clean : `${clean.slice(0, limit - 1)}…`;
 }

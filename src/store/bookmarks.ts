@@ -260,28 +260,35 @@ export function useBookmarks(documentId: string | null) {
     saveReadingPosition(documentId, pending.page, pending.yOffset).catch(() => {});
   }, [documentId]);
 
-  // Drop the timer on unmount so a closed document does not leave a write
-  // pending against a store the reader has already left.
+  const lastVisited = useRef<{ doc: string; page: number } | null>(null);
+  const visitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(
     () => () => {
       if (positionTimer.current) clearTimeout(positionTimer.current);
       positionTimer.current = null;
+      const pending = pendingPosition.current;
       pendingPosition.current = null;
+      if (pending && documentId) {
+        saveReadingPosition(documentId, pending.page, pending.yOffset).catch(() => {});
+      }
+      if (visitTimer.current) clearTimeout(visitTimer.current);
+      visitTimer.current = null;
     },
-    [],
+    [documentId],
   );
 
-  /**
-   * Notes that the reader was on a page (feature 517).
-   *
-   * Fire-and-forget and deliberately *not* followed by `refresh()`: the trail is
-   * only shown in one view, and re-reading the whole bookmark list every time a
-   * page turned would turn scrolling into a query per page.
-   */
+  /** Notes that the reader was on a page (feature 517), debounced across rapid scrolling. */
   const visit = useCallback(
     (page: number) => {
       if (!documentId) return;
-      recordPageVisit(documentId, page).catch(() => {});
+      if (lastVisited.current?.doc === documentId && lastVisited.current.page === page) return;
+      if (visitTimer.current) clearTimeout(visitTimer.current);
+      visitTimer.current = setTimeout(() => {
+        visitTimer.current = null;
+        lastVisited.current = { doc: documentId, page };
+        recordPageVisit(documentId, page).catch(() => {});
+      }, 300);
     },
     [documentId],
   );
@@ -289,12 +296,13 @@ export function useBookmarks(documentId: string | null) {
   // ── Folders (feature 510) ───────────────────────────────────────────
 
   const addFolder = useCallback(
-    async (name: string, parentId?: string | null) => {
+    async (name: string, parentId?: string | null, color?: string) => {
       if (!documentId) throw new Error('no document open');
       const folder = await createBookmarkFolder({
         document_id: documentId,
         name,
         ...(parentId ? { parent_id: parentId } : {}),
+        ...(color ? { color } : {}),
       });
       refresh();
       return folder;

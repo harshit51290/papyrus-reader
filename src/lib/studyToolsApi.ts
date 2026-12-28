@@ -18,6 +18,7 @@
  *    than inventing questions the reader never asked for.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { invoke } from '@tauri-apps/api/core';
 import {
   buildCalendarIcs,
@@ -46,9 +47,6 @@ import {
  * importing `isTauri` back from it would close an import cycle to save a
  * two-line predicate. Both copies carry this note; if one changes, change both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /** The message the browser path gives for a write it cannot perform. */
 function desktopOnly(action: string): Error {
@@ -320,7 +318,7 @@ export async function studyToolsLiteratureMatrix(params: {
   documentIds: string[];
 }): Promise<MatrixRow[]> {
   if (!isTauri()) return [];
-  const raw = await invoke('studytools_literature_matrix', { document_ids: params.documentIds });
+  const raw = await invoke('studytools_literature_matrix', { documentIds: params.documentIds });
   return arr(raw, 'matrix rows').map(parseMatrixRow);
 }
 
@@ -353,7 +351,7 @@ export async function studyToolsFocusStart(params: {
   plannedMinutes: number;
 }): Promise<FocusSession> {
   if (!isTauri()) throw desktopOnly('starting a focus session');
-  const raw = await invoke('studytools_focus_start', { planned_minutes: params.plannedMinutes });
+  const raw = await invoke('studytools_focus_start', { plannedMinutes: params.plannedMinutes });
   return parseFocusSession(raw);
 }
 
@@ -366,7 +364,7 @@ export async function studyToolsFocusFinish(params: {
   if (!isTauri()) throw desktopOnly('finishing a focus session');
   const raw = await invoke('studytools_focus_finish', {
     id: params.id,
-    focused_seconds: params.focusedSeconds,
+    focusedSeconds: params.focusedSeconds,
     interrupted: params.interrupted,
   });
   return parseFocusSession(raw);
@@ -379,7 +377,7 @@ export async function studyToolsPracticeExam(params: {
 }): Promise<Assessment> {
   if (!isTauri()) throw desktopOnly('building a practice exam');
   const raw = await invoke('studytools_practice_exam', {
-    document_ids: params.documentIds,
+    documentIds: params.documentIds,
     count: params.count,
   });
   return parseAssessment(raw);
@@ -407,9 +405,9 @@ export async function studyToolsStudyPlan(params: {
     });
   }
   const raw = await invoke('studytools_study_plan', {
-    exam_date: params.examDate,
-    sessions_available: params.sessionsAvailable,
-    minutes_per_session: params.minutesPerSession,
+    examDate: params.examDate,
+    sessionsAvailable: params.sessionsAvailable,
+    minutesPerSession: params.minutesPerSession,
   });
   return parseStudyPlan(raw);
 }
@@ -435,7 +433,7 @@ export async function studyToolsShuffle(params: {
 }): Promise<string[]> {
   if (!isTauri()) return shuffleExercises(params.exerciseIds, params.seed);
   const raw = await invoke('studytools_shuffle', {
-    exercise_ids: params.exerciseIds,
+    exerciseIds: params.exerciseIds,
     seed: params.seed,
   });
   return arr(raw, 'shuffled ids').map((id, index) => str(id, `shuffled[${index}]`));

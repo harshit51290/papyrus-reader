@@ -36,9 +36,18 @@ export interface RecentFilesProps {
   readonly onClear?: () => void;
   /** Called with the file that was dropped on the window. */
   readonly onFileDropped?: (file: File) => void;
+  /** Called when the reader hides the recent files panel without clearing history. */
+  readonly onDismiss?: () => void;
 }
 
-export function RecentFiles({ files, onOpen, onForget, onClear, onFileDropped }: RecentFilesProps) {
+export function RecentFiles({
+  files,
+  onOpen,
+  onForget,
+  onClear,
+  onFileDropped,
+  onDismiss,
+}: RecentFilesProps) {
   const [dragging, setDragging] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const now = new Date();
@@ -66,28 +75,39 @@ export function RecentFiles({ files, onOpen, onForget, onClear, onFileDropped }:
     <section
       aria-label="Recent files"
       onDragOver={(event) => {
-        // Without this the browser refuses the drop and navigates to the file.
         event.preventDefault();
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
       className={[
-        'rounded-lg border border-dashed p-3 transition-colors',
+        'rounded-lg border border-dashed bg-surface/95 p-3 shadow-md backdrop-blur-sm transition-colors',
         dragging ? 'border-accent bg-accent/5' : 'border-border',
       ].join(' ')}
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-medium text-foreground">Recent files</h2>
-        {files.length > 0 && onClear && (
-          <button
-            type="button"
-            onClick={onClear}
-            className="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            Clear
-          </button>
-        )}
+        <div className="flex items-center gap-1">
+          {files.length > 0 && onClear && (
+            <button
+              type="button"
+              onClick={onClear}
+              className="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Clear
+            </button>
+          )}
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label="Close recent files"
+              className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          )}
+        </div>
       </div>
 
       {files.length === 0 ? (

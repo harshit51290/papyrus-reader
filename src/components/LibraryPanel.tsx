@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { readFile } from '@tauri-apps/plugin-fs';
+import toast from 'react-hot-toast';
 import { useDebounced } from '@/lib/useDebounced';
 import { useLibrary, type LibrarySortField } from '@/store/library';
 import { useReader } from '@/store/reader';
@@ -112,6 +113,19 @@ export function LibraryPanel() {
   const [batchTagName, setBatchTagName] = useState('');
   const [batchRating, setBatchRating] = useState('0');
   const [batchCollection, setBatchCollection] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (event: MediaQueryListEvent) => {
+      if (!event.matches) setFiltersOpen(false);
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const openInReader = useReader((state) => state.open);
 
@@ -148,7 +162,13 @@ export function LibraryPanel() {
 
   const isGrid = view === 'grid';
   const rowHeight = isGrid ? GRID_ROW_HEIGHT : view === 'list' ? LIST_ROW_HEIGHT : TABLE_ROW_HEIGHT;
-  const window = useVirtualWindow(items.length, rowHeight, GAP, isGrid ? GRID_TILE_WIDTH : null);
+  const virtualWindow = useVirtualWindow(
+    items.length,
+    rowHeight,
+    GAP,
+    isGrid ? GRID_TILE_WIDTH : null,
+    section,
+  );
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
@@ -158,9 +178,8 @@ export function LibraryPanel() {
         const bytes = await readFile(document.path);
         const outline = await readPdfOutline(document.path).catch(() => []);
         openInReader(document, bytes, outline);
-      } catch {
-        // A file the reader cannot open is reported by the surface that owns
-        // the file, not swallowed here.
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
       }
     },
     [openInReader],
@@ -236,6 +255,21 @@ export function LibraryPanel() {
 
         {section === 'library' && (
           <>
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              aria-label={filtersOpen ? 'Hide collections and tags' : 'Show collections and tags'}
+              className={[
+                'rounded-md border border-border px-2 py-1 text-xs',
+                filtersOpen
+                  ? 'bg-accent/10 text-accent'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              ].join(' ')}
+            >
+              Filters
+            </button>
+
             <div className="flex min-w-40 flex-1 items-center gap-1 rounded-md border border-border px-2">
               <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
               <input
@@ -326,15 +360,26 @@ export function LibraryPanel() {
       )}
 
       {section === 'library' && (
-        <div className="flex min-h-0 flex-1">
-          <nav
-            aria-label="Collections and tags"
-            className="scrollbar-slim w-56 shrink-0 overflow-y-auto border-r border-border p-2"
-          >
-            <h2 className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              Collections
-            </h2>
-            <CollectionTree nodes={collections} onSelect={applyFilter} isActive={isFilterActive} />
+        <div className="relative flex min-h-0 flex-1">
+          {filtersOpen && (
+            <nav
+              aria-label="Collections and tags"
+              className="scrollbar-slim w-52 max-w-[75vw] shrink-0 overflow-y-auto border-r border-border bg-surface p-2 max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:shadow-lg"
+            >
+              <div className="mb-1 flex items-center justify-between px-2">
+                <h2 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Collections
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen(false)}
+                  aria-label="Close collections and tags"
+                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </div>
+              <CollectionTree nodes={collections} onSelect={applyFilter} isActive={isFilterActive} />
             <div className="mt-2 flex items-center gap-1 px-2">
               <input
                 value={newCollection}
@@ -413,6 +458,7 @@ export function LibraryPanel() {
               </button>
             </div>
           </nav>
+          )}
 
           <div className="flex min-w-0 flex-1 flex-col">
             {selected.length > 0 && (
@@ -503,8 +549,8 @@ export function LibraryPanel() {
             )}
 
             <div
-              ref={window.ref}
-              onScroll={window.onScroll}
+              ref={virtualWindow.ref}
+              onScroll={virtualWindow.onScroll}
               className="scrollbar-slim min-h-0 flex-1 overflow-auto p-3"
             >
               {items.length === 0 ? (
@@ -516,8 +562,9 @@ export function LibraryPanel() {
                   <div className="mx-auto max-w-sm rounded-lg border border-border bg-surface p-6 text-center">
                     <p className="text-sm font-medium">Browser preview</p>
                     <p className="mt-2 text-sm text-muted-foreground">
-                      The Rust core is unavailable in the browser build, so library data is empty.
-                      Run the desktop app to import documents.
+                      Open a PDF locally with <span className="font-medium">Open PDF</span> or drag
+                      and drop a file anywhere here. The desktop app adds a persistent library,
+                      full-text search, and Paradee 8M v1.2 narration.
                     </p>
                   </div>
                 ) : (
@@ -528,22 +575,22 @@ export function LibraryPanel() {
               ) : isGrid ? (
                 <div
                   className="relative"
-                  style={{ height: window.totalHeight, width: window.contentWidth }}
+                  style={{ height: virtualWindow.totalHeight, width: virtualWindow.contentWidth }}
                 >
-                  {Array.from({ length: window.end - window.first }, (_, index) => {
-                    const row = window.first + index;
-                    const first = row * window.columns;
+                  {Array.from({ length: virtualWindow.end - virtualWindow.first }, (_, index) => {
+                    const row = virtualWindow.first + index;
+                    const first = row * virtualWindow.columns;
                     return (
                       <div
                         key={row}
                         className="absolute flex"
                         style={{
-                          top: row * window.stride,
+                          top: row * virtualWindow.stride,
                           left: 0,
                           gap: GAP,
                         }}
                       >
-                        {Array.from({ length: window.columns }, (_, column) => {
+                        {Array.from({ length: virtualWindow.columns }, (_, column) => {
                           const item = items[first + column];
                           if (!item) return null;
                           return (
@@ -563,16 +610,16 @@ export function LibraryPanel() {
                   })}
                 </div>
               ) : (
-                <div className="relative" style={{ height: window.totalHeight }}>
-                  {Array.from({ length: window.end - window.first }, (_, index) => {
-                    const row = window.first + index;
+                <div className="relative" style={{ height: virtualWindow.totalHeight }}>
+                  {Array.from({ length: virtualWindow.end - virtualWindow.first }, (_, index) => {
+                    const row = virtualWindow.first + index;
                     const item = items[row];
                     if (!item) return null;
                     return (
                       <div
                         key={item.document.id}
                         className="absolute left-0 right-0"
-                        style={{ top: row * window.stride, height: rowHeight }}
+                        style={{ top: row * virtualWindow.stride, height: rowHeight }}
                       >
                         {view === 'list' ? (
                           <ListRow
@@ -606,7 +653,7 @@ export function LibraryPanel() {
               )}
             </div>
 
-            <footer className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
+            <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
               <span className="tabular-nums">{items.length} books</span>
               <button
                 type="button"
@@ -683,6 +730,7 @@ function useVirtualWindow(
   rowHeight: number,
   gap: number,
   tileWidth: number | null,
+  reattachKey: string,
 ): VirtualWindow {
   const ref = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -700,7 +748,7 @@ function useVirtualWindow(
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [reattachKey]);
 
   const onScroll = useCallback(() => {
     const el = ref.current;

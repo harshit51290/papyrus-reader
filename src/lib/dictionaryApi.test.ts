@@ -162,7 +162,7 @@ describe('saved words', () => {
     await expectInvoke(
       () => dictionaryListSavedWords({ filter: 'starred', documentId: 'doc-1' }),
       'dictionary_list_saved_words',
-      { filter: 'starred', document_id: 'doc-1' },
+      { filter: 'starred', documentId: 'doc-1' },
       [],
     );
   });
@@ -232,7 +232,7 @@ describe('decks and cards', () => {
     await expectInvoke(
       () => dictionaryListCards({ deckId: 'deck-1' }),
       'dictionary_list_cards',
-      { deck_id: 'deck-1' },
+      { deckId: 'deck-1' },
       [],
     );
   });
@@ -241,7 +241,7 @@ describe('decks and cards', () => {
     await expectInvoke(
       () => dictionaryDueCards({ deckId: 'deck-1', limit: 20 }),
       'dictionary_due_cards',
-      { deck_id: 'deck-1', limit: 20 },
+      { deckId: 'deck-1', limit: 20 },
       [],
     );
   });
@@ -277,7 +277,7 @@ describe('decks and cards', () => {
     await expectInvoke(
       () => dictionaryDeckStats({ deckId: 'deck-1' }),
       'dictionary_deck_stats',
-      { deck_id: 'deck-1' },
+      { deckId: 'deck-1' },
       validStats(),
     );
   });
@@ -286,7 +286,7 @@ describe('decks and cards', () => {
     await expectInvoke(
       () => dictionaryExportAnki({ deckId: 'deck-1' }),
       'dictionary_export_anki',
-      { deck_id: 'deck-1' },
+      { deckId: 'deck-1' },
       'front\tback\ttags',
     );
   });
@@ -295,7 +295,7 @@ describe('decks and cards', () => {
     await expectInvoke(
       () => dictionaryImportAnki({ deckId: 'deck-1', tsv: 'front\tback\ttags\nword\tdef\t' }),
       'dictionary_import_anki',
-      { deck_id: 'deck-1', tsv: 'front\tback\ttags\nword\tdef\t' },
+      { deckId: 'deck-1', tsv: 'front\tback\ttags\nword\tdef\t' },
       1,
     );
   });
@@ -304,7 +304,7 @@ describe('decks and cards', () => {
     await expectInvoke(
       () => dictionaryMakeCardFromWord({ savedWordId: 'word-1', deckId: 'deck-1' }),
       'dictionary_make_card_from_word',
-      { saved_word_id: 'word-1', deck_id: 'deck-1' },
+      { savedWordId: 'word-1', deckId: 'deck-1' },
       validCard(),
     );
   });

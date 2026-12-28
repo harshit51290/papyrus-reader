@@ -12,6 +12,7 @@ import './styles/ink.css';
 import './styles/narration.css';
 import './styles/navigation.css';
 import './styles/reader.css';
+import './styles/study.css';
 import './styles/mobile.css';
 import './styles/ui-polish.css';
 

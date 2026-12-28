@@ -89,21 +89,23 @@ export function OverviewGrid({
    */
   const [focusPage, setFocusPage] = useState(() => Math.max(1, page));
 
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+
+  useEffect(() => {
+    setPages(new Map());
+    setImagePages(new Set());
+  }, [doc]);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    /**
-     * The *content box*, not the border box — the grid pads itself so a tile is
-     * never flush to the window edge, and that padding is not available to a
-     * tile. Same subtraction the viewer makes for its own fit arithmetic.
-     */
     const measure = () => {
       const style = window.getComputedStyle(el);
       const px = (v: string) => Number.parseFloat(v) || 0;
-      setArea({
-        width: Math.max(0, el.clientWidth - px(style.paddingLeft) - px(style.paddingRight)),
-        height: Math.max(0, el.clientHeight - px(style.paddingTop) - px(style.paddingBottom)),
-      });
+      const width = Math.max(0, el.clientWidth - px(style.paddingLeft) - px(style.paddingRight));
+      const height = Math.max(0, el.clientHeight - px(style.paddingTop) - px(style.paddingBottom));
+      setArea((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') {
@@ -125,7 +127,6 @@ export function OverviewGrid({
     [layout, scrollTop, area.height],
   );
 
-  /** Every page number the mounted rows hold, in document order. */
   const mountedPages = useMemo(() => {
     const wanted: number[] = [];
     for (let row = range.start; row < range.end; row++) {
@@ -137,14 +138,11 @@ export function OverviewGrid({
     return wanted;
   }, [layout, range.start, range.end]);
 
-  // Fetch page proxies only for the tiles actually on screen. PDF.js caches
-  // these, but issuing one `getPage` per page up front is exactly the cost this
-  // surface exists to avoid.
   useEffect(() => {
     let cancelled = false;
 
     (async () => {
-      const wanted = mountedPages.filter((n) => !pages.has(n));
+      const wanted = mountedPages.filter((n) => !pagesRef.current.has(n));
       if (wanted.length === 0) return;
 
       const loaded = await Promise.all(
@@ -164,8 +162,7 @@ export function OverviewGrid({
         return next.size === current.size ? current : next;
       });
 
-      // Detected independently of loading: a page that fails to load is also a
-      // page whose contents cannot be promised safe to tint.
+      if (tint === 'none') return;
       const flags = await Promise.all(
         loaded.map(async ([n, p]) => [n, p ? await pageHasImages(p) : true] as const),
       );
@@ -186,15 +183,8 @@ export function OverviewGrid({
     return () => {
       cancelled = true;
     };
-  }, [doc, mountedPages, pages]);
+  }, [doc, mountedPages, tint]);
 
-  /**
-   * Move the keyboard cursor, scrolling the new row into view first.
-   *
-   * The scroll happens in the same turn as the focus change, so the row is
-   * mounted by the time the effect below looks for it. Scrolling afterwards
-   * would need a second frame and the focus would visibly jump.
-   */
   const moveFocus = useCallback(
     (next: number) => {
       if (count === 0) return;
@@ -215,14 +205,24 @@ export function OverviewGrid({
     [count, layout, area.height],
   );
 
-  // Roving focus: exactly one tile is tabbable, and it is the cursor. This also
-  // puts focus in the grid on mount, which is what makes the arrows work straight
-  // after the reader switches to it — a grid that needs a click before it will
-  // respond is not keyboard-operable in any useful sense.
+  // Focus active tile on initial mount (once rendered) and when keyboard cursor moves.
+  const didInitialFocusRef = useRef(false);
   useEffect(() => {
     const el = scrollRef.current?.querySelector<HTMLElement>(`[data-overview-page="${focusPage}"]`);
-    el?.focus();
-  }, [focusPage, mountedPages]);
+    if (el) {
+      didInitialFocusRef.current = true;
+      el.focus();
+    }
+  }, [focusPage]);
+
+  useEffect(() => {
+    if (didInitialFocusRef.current) return;
+    const el = scrollRef.current?.querySelector<HTMLElement>(`[data-overview-page="${focusPage}"]`);
+    if (el) {
+      didInitialFocusRef.current = true;
+      el.focus();
+    }
+  }, [mountedPages, focusPage]);
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {

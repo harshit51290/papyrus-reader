@@ -12,6 +12,7 @@
  * carries only session state and never touches `invoke`.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { create } from 'zustand';
 import {
   abOptOut,
@@ -67,9 +68,6 @@ function message(e: unknown): string {
 }
 
 /** Whether the Tauri bridge is present. */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 export interface SystemState {
   /** The performance report, or null when it has not been read yet. */
@@ -208,30 +206,31 @@ export const useSystem = create<SystemState>()((set, get) => ({
   loadAll: async () => {
     const token = ++loadToken;
     set({ isLoading: true, error: null });
-    try {
-      const [snapshot, entries, backups, preview, portable, optedOut] = await Promise.all([
-        performance(),
-        logs({ level: get().logLevel, limit: LOG_LIMIT }),
-        listBackups(),
-        resetPreview(),
-        portableMode(),
-        abOptOut(),
-      ]);
-      if (token !== loadToken) return;
-      set({
-        performance: snapshot,
-        logs: entries,
-        backups,
-        resetPreview: preview,
-        portable,
-        experimentsOptedOut: optedOut,
-        isLoading: false,
-      });
-    } catch (e) {
-      if (token === loadToken) {
-        set({ error: message(e), isLoading: false });
-      }
-    }
+    const [snapshot, entries, backups, preview, portable, optedOut] = await Promise.allSettled([
+      performance(),
+      logs({ level: get().logLevel, limit: LOG_LIMIT }),
+      listBackups(),
+      resetPreview(),
+      portableMode(),
+      abOptOut(),
+    ]);
+    if (token !== loadToken) return;
+    const errors: string[] = [];
+    const pick = <T,>(res: PromiseSettledResult<T>, fallback: T): T => {
+      if (res.status === 'fulfilled') return res.value;
+      errors.push(message(res.reason));
+      return fallback;
+    };
+    set({
+      performance: pick(snapshot, get().performance),
+      logs: pick(entries, get().logs),
+      backups: pick(backups, get().backups),
+      resetPreview: pick(preview, get().resetPreview),
+      portable: pick(portable, get().portable),
+      experimentsOptedOut: pick(optedOut, get().experimentsOptedOut),
+      error: errors.length > 0 ? errors[0] : null,
+      isLoading: false,
+    });
   },
 
   refreshPerformance: async () => {
@@ -244,11 +243,14 @@ export const useSystem = create<SystemState>()((set, get) => ({
   },
 
   setLogLevel: async (level) => {
+    const token = ++loadToken;
     set({ logLevel: level });
     try {
       const entries = await logs({ level, limit: LOG_LIMIT });
+      if (token !== loadToken) return;
       set({ logs: entries, error: null });
     } catch (e) {
+      if (token !== loadToken) return;
       set({ error: message(e) });
     }
   },

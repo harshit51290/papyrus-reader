@@ -1,3 +1,4 @@
+import { isTauri } from '@/lib/tauriEnv';
 /**
  * Typed wrappers over the Tauri command surface.
  *
@@ -98,9 +99,7 @@ export interface CreateDocumentParams {
 }
 
 /** True when running inside a Tauri window rather than a plain browser. */
-export function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
+export { isTauri };
 
 function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauri()) {

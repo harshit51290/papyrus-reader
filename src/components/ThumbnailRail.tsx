@@ -97,21 +97,29 @@ export function ThumbnailRail({
     [layout, scrollTop, viewportHeight],
   );
 
-  // Track the rail's own size: the visible range depends on its height.
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+
+  // Clear stale page proxies & image flags when switching documents.
+  useEffect(() => {
+    setPages(new Map());
+    setImagePages(new Set());
+  }, [doc]);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const measure = () => setViewportHeight(el.clientHeight);
     measure();
-    if (typeof ResizeObserver === 'undefined') return;
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
-  // Fetch page proxies only for thumbnails that are actually on screen. PDF.js
-  // caches these, but issuing 583 `getPage` calls up front to build a rail is
-  // exactly the cost the rail is supposed to avoid.
   useEffect(() => {
     let cancelled = false;
 
@@ -119,7 +127,7 @@ export function ThumbnailRail({
       const wanted: number[] = [];
       for (let i = range.start; i < range.end; i++) {
         const n = i + 1;
-        if (!pages.has(n)) wanted.push(n);
+        if (!pagesRef.current.has(n)) wanted.push(n);
       }
       if (wanted.length === 0) return;
 
@@ -137,12 +145,10 @@ export function ThumbnailRail({
       setPages((current) => {
         const next = new Map(current);
         for (const [n, p] of loaded) if (p) next.set(n, p);
-        // Only worth re-rendering if something new arrived.
         return next.size === current.size ? current : next;
       });
 
-      // Artwork is detected independently of loading, since a page that fails
-      // to load is also a page whose contents cannot be promised safe to tint.
+      if (tint === 'none') return;
       const flags = await Promise.all(
         loaded.map(async ([n, p]) => [n, p ? await pageHasImages(p) : true] as const),
       );
@@ -163,10 +169,8 @@ export function ThumbnailRail({
     return () => {
       cancelled = true;
     };
-  }, [doc, range.start, range.end, pages]);
+  }, [doc, range.start, range.end, tint]);
 
-  // Follow the reader: keep the current page in view without stealing the rail
-  // away from someone who is scrolling it themselves.
   const lastFollowed = useRef(page);
   useEffect(() => {
     const el = scrollRef.current;
@@ -181,27 +185,45 @@ export function ThumbnailRail({
     }
   }, [page, layout, viewportHeight]);
 
+  const scrollFrame = useRef<number | null>(null);
   const onScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (el) setScrollTop(el.scrollTop);
+    if (scrollFrame.current !== null) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = null;
+      const el = scrollRef.current;
+      if (el) setScrollTop(el.scrollTop);
+    });
   }, []);
+
+  useEffect(
+    () => () => {
+      if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
+    },
+    [],
+  );
+
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => dragCleanupRef.current?.(), []);
 
   const startResize = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
+      dragCleanupRef.current?.();
       const startX = e.clientX;
       const startWidth = width;
       const move = (ev: PointerEvent) => {
-        // The rail is on the right of its own edge handle, so dragging left
-        // widens it.
         onResize(startWidth + (startX - ev.clientX));
       };
-      const up = () => {
+      const stop = () => {
         window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointerup', stop);
+        window.removeEventListener('pointercancel', stop);
+        dragCleanupRef.current = null;
       };
+      dragCleanupRef.current = stop;
       window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
+      window.addEventListener('pointerup', stop);
+      window.addEventListener('pointercancel', stop);
     },
     [width, onResize],
   );

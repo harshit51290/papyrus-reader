@@ -17,6 +17,7 @@
  *    the reader cannot tell them apart.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CrossReference,
@@ -44,9 +45,6 @@ import { SEARCH_SCOPE_KINDS } from '@/lib/search';
  * two-line predicate. Both copies carry this note; if one changes, change
  * both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /**
  * Runs `real` when the Rust core is present, `fallback` when it is not.
@@ -396,7 +394,7 @@ export async function searchAnnotations(params: {
       invoke('search_annotations_scope', {
         query: params.query,
         options: wireOptions(params.options),
-        document_id: params.documentId ?? null,
+        documentId: params.documentId ?? null,
       }),
     () => [],
   );
@@ -506,7 +504,7 @@ export async function searchCrossReferences(params: {
   documentId: string;
 }): Promise<CrossReference[]> {
   const raw = await callOrFake(
-    () => invoke('search_cross_references', { document_id: params.documentId }),
+    () => invoke('search_cross_references', { documentId: params.documentId }),
     () => [],
   );
   return (raw as unknown[]).map((row, index) => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { openDocument, type PdfSource } from '@/lib/pdf';
+import { getPageTextContent, openDocument, openDocumentTask, type PdfSource } from '@/lib/pdf';
 import { setCurrentDocument } from '@/lib/pdfDocumentRegistry';
 import { textContentToPlainText } from '@/lib/pdfText';
 import { measurePageSizes, type PageSize } from '@/lib/pageGeometry';
@@ -342,33 +342,37 @@ export function PdfViewer({
     onZoomResolved?.(reportedZoom);
   }, [reportedZoom, onZoomResolved]);
 
+  const onLoadedRef = useRef(onLoaded);
+  onLoadedRef.current = onLoaded;
+  const onTextExtractedRef = useRef(onTextExtracted);
+  onTextExtractedRef.current = onTextExtracted;
+  const activeDocRef = useRef<PDFDocumentProxy | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     setStatus('loading');
     setError(null);
     setSizes([]);
 
-    openDocument(source)
+    const handle =
+      typeof openDocumentTask === 'function'
+        ? openDocumentTask(source)
+        : { promise: openDocument(source), cancel: () => {} };
+    handle.promise
       .then(async (d) => {
         if (cancelled) {
           await d.destroy();
           return;
         }
+        activeDocRef.current = d;
         setDoc(d);
         setPageCount(d.numPages);
         setStatus('ready');
-        onLoaded?.(d.numPages);
-
-        // Publish the open document so the render benchmark can measure the
-        // real thing rather than a synthetic page. The cleanup below clears
-        // it when the viewer goes away, so a benchmark cannot run against a
-        // document that has been closed.
+        onLoadedRef.current?.(d.numPages);
         setCurrentDocument(d);
 
         const key = `${d.fingerprints[0] ?? 'doc'}:${d.numPages}`;
 
-        // Geometry first: the scroll view and the rail both need it to lay out
-        // at all, so it takes priority over background indexing.
         void measurePageSizes(
           d,
           (partial) => {
@@ -383,36 +387,33 @@ export function PdfViewer({
             if (!cancelled) setSizes([]);
           });
 
-        // Extract text once per document for the search index. Deliberately not
-        // awaited: rendering must not wait on it.
-        if (onTextExtracted && extractedFor.current !== key) {
+        if (onTextExtractedRef.current && extractedFor.current !== key) {
           extractedFor.current = key;
-          void extractAllText(d)
-            .then(onTextExtracted)
+          void extractAllText(d, () => cancelled)
+            .then((pages) => {
+              if (!cancelled) onTextExtractedRef.current?.(pages);
+            })
             .catch(() => {
-              extractedFor.current = null;
+              if (!cancelled) extractedFor.current = null;
             });
         }
       })
       .catch((e: unknown) => {
-        if (cancelled) return;
+        if (cancelled || (e as { name?: string })?.name === 'RenderingCancelledException') return;
         setStatus('error');
         setError(e instanceof Error ? e.message : String(e));
       });
 
     return () => {
       cancelled = true;
-      // Clear the published document before it is destroyed, so a benchmark
-      // that starts in this window cannot render a page of a document that is
-      // already being torn down.
+      handle.cancel();
       setCurrentDocument(null);
-      setDoc((current) => {
-        void current?.destroy();
-        return null;
-      });
+      const prev = activeDocRef.current;
+      activeDocRef.current = null;
+      setDoc(null);
+      if (prev) void prev.destroy();
     };
-    // `source` is a fresh object per open; keying on its identity is correct.
-  }, [source, onLoaded, onTextExtracted]);
+  }, [source]);
 
   if (status === 'loading') {
     return (
@@ -581,26 +582,33 @@ export function PdfViewer({
  * Batched rather than `Promise.all` over all pages: a 500-page document would
  * otherwise issue 500 concurrent getTextContent calls and exhaust memory.
  */
-async function extractAllText(doc: PDFDocumentProxy): Promise<[number, string][]> {
+async function extractAllText(
+  doc: PDFDocumentProxy,
+  isCancelled: () => boolean,
+): Promise<[number, string][]> {
   const out: [number, string][] = [];
   const BATCH = 4;
 
   for (let start = 1; start <= doc.numPages; start += BATCH) {
+    if (isCancelled()) return out;
     const end = Math.min(start + BATCH - 1, doc.numPages);
+    const promises: Promise<[number, string]>[] = [];
     for (let p = start; p <= end; p++) {
-      try {
-        const page = await doc.getPage(p);
-        const content = await page.getTextContent();
-        // Spacing is a property of layout, not of the fragment strings — see
-        // `textContentToPlainText` for why a plain join corrupts the index.
-        out.push([p, textContentToPlainText(content.items)]);
-        page.cleanup();
-      } catch {
-        // A page that fails to extract still gets a row so the index covers the
-        // whole document.
-        out.push([p, '']);
-      }
+      promises.push(
+        (async (): Promise<[number, string]> => {
+          try {
+            const page = await doc.getPage(p);
+            const content = await getPageTextContent(page);
+            return [p, textContentToPlainText(content.items)];
+          } catch {
+            return [p, ''];
+          }
+        })(),
+      );
     }
+    const batch = await Promise.all(promises);
+    if (isCancelled()) return out;
+    out.push(...batch);
   }
   return out;
 }

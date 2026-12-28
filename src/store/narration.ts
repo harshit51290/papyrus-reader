@@ -31,6 +31,8 @@ import {
   catchUpPlan,
   clearNarrationCache,
   engineAvailability,
+  installParadeePack,
+  listNarrationVoices,
   narrationCacheStats,
   narrationEngineInfo,
   narrationStatus,
@@ -39,10 +41,12 @@ import {
   pagesToSupply,
   parseEngineInfo,
   parseNarrationStatus,
+  parseVoiceCatalog,
   pauseNarration,
   playNarration,
   seekNarration,
   setNarrationSpeed,
+  setNarrationVoice,
   skipNarration,
   stopNarration,
   supplyPages,
@@ -56,6 +60,7 @@ import {
   type NarrationPage,
   type NarrationStatus,
   type TransportControls,
+  type VoiceOption,
 } from '@/lib/narration';
 
 /** How often the dock's status is read while something is playing. */
@@ -104,6 +109,18 @@ export interface NarrationStore {
   error: string | null;
   /** On-disk cache accounting, when the reader has asked for it. */
   cache: NarrationCacheStats | null;
+  /** Selectable Paradee 8M v1.2 and installed Kokoro voices. */
+  voices: readonly VoiceOption[];
+  /** Currently persisted narration voice id. */
+  selectedVoice: string;
+  /** Whether Paradee 8M v1.2 weights are installed on disk. */
+  paradeeInstalled: boolean;
+  /** Whether Kokoro weights are installed on disk. */
+  kokoroInstalled: boolean;
+  /** Whether eSpeak NG is available for phonemization. */
+  espeakAvailable: boolean;
+  /** Whether Paradee 8M v1.2 is currently downloading and verifying. */
+  installingParadee: boolean;
 
   /** Loads a document for narration from the page the reader is on (feature 271). */
   open: (documentId: string, text: string) => Promise<void>;
@@ -130,6 +147,12 @@ export interface NarrationStore {
   suspendFollow: () => void;
   /** Reads the engine's state, which is what says why playback is unavailable. */
   loadEngineInfo: () => Promise<EngineInfo>;
+  /** Lists available Paradee & Kokoro voices and installation flags. */
+  loadVoices: (documentId?: string) => Promise<void>;
+  /** Persists a voice choice globally or for one document. */
+  selectVoice: (voice: string, documentId?: string) => Promise<void>;
+  /** Downloads and verifies Paradee 8M v1.2, then reloads engine and voices. */
+  installParadee: (documentId?: string) => Promise<boolean>;
   /** Reads the cache's accounting (features 279, 280). */
   loadCacheStats: () => Promise<void>;
   /** Empties the cache (features 280, 281). */
@@ -185,6 +208,8 @@ async function run(set: Setter, action: () => Promise<NarrationStatus>): Promise
   }
 }
 
+let narrationToken = 0;
+
 export const useNarration = create<NarrationStore>((set, get) => ({
   status: IDLE_STATUS,
   follow: FOLLOWING,
@@ -192,28 +217,39 @@ export const useNarration = create<NarrationStore>((set, get) => ({
   busy: false,
   error: null,
   cache: null,
+  voices: [],
+  selectedVoice: 'af_heart',
+  paradeeInstalled: false,
+  kokoroInstalled: false,
+  espeakAvailable: false,
+  installingParadee: false,
 
   open: async (documentId, text) => {
+    const token = ++narrationToken;
     const page = useReader.getState().page;
     set({ busy: true, error: null });
     try {
-      // Following is reset rather than restored: a freshly opened document is a
-      // fresh reading, and resuming a stale "suspended" would leave the page
-      // behind the voice with no obvious way back.
-      const parsed = applyStatus(set, await openNarration({ documentId, page, text }));
+      const raw = await openNarration({ documentId, page, text });
+      if (token !== narrationToken) return;
+      const parsed = applyStatus(set, raw);
       if (parsed !== null) set({ follow: FOLLOWING, catchUp: NO_CATCH_UP });
     } catch (error) {
+      if (token !== narrationToken) return;
       set({ error: message(error) });
     } finally {
-      set({ busy: false });
+      if (token === narrationToken) set({ busy: false });
     }
   },
 
   supply: async (documentId, pages) => {
     if (pages.length === 0) return;
+    const token = narrationToken;
     try {
-      applyStatus(set, await supplyPages({ documentId, pages }));
+      const raw = await supplyPages({ documentId, pages });
+      if (token !== narrationToken) return;
+      applyStatus(set, raw);
     } catch (error) {
+      if (token !== narrationToken) return;
       set({ error: message(error) });
     }
   },
@@ -228,40 +264,78 @@ export const useNarration = create<NarrationStore>((set, get) => ({
   },
 
   refresh: async (documentId) => {
+    const token = narrationToken;
     try {
-      const parsed = applyStatus(set, await narrationStatus(documentId));
+      const raw = await narrationStatus(documentId);
+      if (token !== narrationToken) return;
+      const openDocId = useReader.getState().document?.id;
+      if (openDocId && openDocId !== documentId) return;
+      const parsed = applyStatus(set, raw);
       if (parsed !== null) applyFollow(set, get().follow, parsed);
     } catch (error) {
+      if (token !== narrationToken) return;
       set({ error: message(error) });
     }
   },
 
   play: async (documentId) => {
-    await run(set, () => playNarration(documentId));
+    const token = ++narrationToken;
+    try {
+      const raw = await playNarration(documentId);
+      if (token === narrationToken) applyStatus(set, raw);
+    } catch (error) {
+      if (token === narrationToken) set({ error: message(error) });
+    }
   },
 
   pause: async (documentId) => {
-    await run(set, () => pauseNarration(documentId));
+    const token = ++narrationToken;
+    try {
+      const raw = await pauseNarration(documentId);
+      if (token === narrationToken) applyStatus(set, raw);
+    } catch (error) {
+      if (token === narrationToken) set({ error: message(error) });
+    }
   },
 
   stop: async (documentId) => {
-    await run(set, () => stopNarration(documentId));
-    set({ catchUp: NO_CATCH_UP });
+    const token = ++narrationToken;
+    try {
+      const raw = await stopNarration(documentId);
+      if (token === narrationToken) {
+        applyStatus(set, raw);
+        set({ catchUp: NO_CATCH_UP });
+      }
+    } catch (error) {
+      if (token === narrationToken) set({ error: message(error) });
+    }
   },
 
   setSpeed: async (documentId, speed) => {
+    if (!Number.isFinite(speed)) return;
     await run(set, () => setNarrationSpeed({ documentId, speed }));
   },
 
   skip: async (documentId, delta) => {
-    await run(set, () => skipNarration({ documentId, delta }));
+    const token = ++narrationToken;
+    try {
+      const raw = await skipNarration({ documentId, delta });
+      if (token === narrationToken) applyStatus(set, raw);
+    } catch (error) {
+      if (token === narrationToken) set({ error: message(error) });
+    }
   },
 
   seek: async (documentId, page, utteranceIndex) => {
-    await run(set, () => seekNarration({ documentId, page, utteranceIndex }));
-    // Seeking is a deliberate choice of where to read from, so the reader's page
-    // goes there at once rather than waiting for the catch-up.
-    useReader.getState().setPage(page);
+    const token = ++narrationToken;
+    try {
+      const raw = await seekNarration({ documentId, page, utteranceIndex });
+      if (token !== narrationToken) return;
+      const parsed = applyStatus(set, raw);
+      if (parsed !== null) useReader.getState().setPage(page);
+    } catch (error) {
+      if (token === narrationToken) set({ error: message(error) });
+    }
   },
 
   resumeFollow: () => set({ follow: nextFollowMode(get().follow, 'resume') }),
@@ -275,11 +349,58 @@ export const useNarration = create<NarrationStore>((set, get) => ({
         set({ error: 'the read-aloud backend sent an engine description this app cannot read' });
         return get().status.engine;
       }
-      set({ status: { ...get().status, engine } });
+      set((state) => ({ status: { ...state.status, engine } }));
       return engine;
     } catch (error) {
       set({ error: message(error) });
       return get().status.engine;
+    }
+  },
+
+  loadVoices: async (documentId) => {
+    try {
+      const parsed = parseVoiceCatalog(await listNarrationVoices(documentId));
+      if (parsed === null) {
+        set({ error: 'the read-aloud backend sent a voice catalog this app cannot read' });
+        return;
+      }
+      set({
+        voices: parsed.voices,
+        selectedVoice: parsed.selectedVoice,
+        paradeeInstalled: parsed.paradeeInstalled,
+        kokoroInstalled: parsed.kokoroInstalled,
+        espeakAvailable: parsed.espeakAvailable,
+      });
+    } catch (error) {
+      set({ error: message(error) });
+    }
+  },
+
+  selectVoice: async (voice, documentId) => {
+    try {
+      const saved = await setNarrationVoice(voice, documentId);
+      set((state) => ({
+        selectedVoice: saved,
+        error: null,
+        status: { ...state.status, engine: { ...state.status.engine, voice: saved } },
+      }));
+    } catch (error) {
+      set({ error: message(error) });
+    }
+  },
+
+  installParadee: async (documentId) => {
+    set({ installingParadee: true, error: null });
+    try {
+      await installParadeePack();
+      await get().loadEngineInfo();
+      await get().loadVoices(documentId);
+      return true;
+    } catch (error) {
+      set({ error: message(error) });
+      return false;
+    } finally {
+      set({ installingParadee: false });
     }
   },
 

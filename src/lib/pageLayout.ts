@@ -129,8 +129,12 @@ export function pageCount(layout: PageLayout): number {
  *
  * Returns 0 for an empty document rather than dividing by zero.
  */
-export function scrollProgress(layout: PageLayout, scrollTop: number): number {
-  const max = Math.max(0, layout.totalHeight);
-  if (max === 0) return 0;
+export function scrollProgress(
+  layout: PageLayout,
+  scrollTop: number,
+  viewportHeight = 0,
+): number {
+  const max = Math.max(0, layout.totalHeight - Math.max(0, viewportHeight));
+  if (max === 0) return layout.totalHeight > 0 ? 1 : 0;
   return Math.min(1, Math.max(0, scrollTop / max));
 }

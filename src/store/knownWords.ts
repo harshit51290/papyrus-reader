@@ -84,7 +84,9 @@ export const useKnownWords = create<KnownWordsState>()((set, get) => ({
 
   setKnownEnabled: (knownEnabled) => set({ knownEnabled }),
   setRareEnabled: (rareEnabled) => set({ rareEnabled }),
-  setRareThresholdRank: (rareThresholdRank) =>
-    set({ rareThresholdRank: Math.max(1, Math.floor(rareThresholdRank)) }),
+  setRareThresholdRank: (rareThresholdRank) => {
+    if (!Number.isFinite(rareThresholdRank)) return;
+    set({ rareThresholdRank: Math.max(1, Math.floor(rareThresholdRank)) });
+  },
   setRareTable: (rareTable) => set({ rareTable }),
 }));

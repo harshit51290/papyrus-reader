@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { PageViewport } from 'pdfjs-dist/types/src/display/display_utils';
-import { getPdfJs } from '@/lib/pdf';
+import { getPageTextContent, getPdfJs } from '@/lib/pdf';
 import { spansOverlap, type CharSpan } from '@/lib/narration';
 import {
   buildTextMap,
@@ -305,50 +305,42 @@ export function PdfTextLayer({
     }
   }, []);
 
-  // Create the layer once per page. Text extraction is the expensive part; a
-  // zoom change only needs re-layout, which the second effect does.
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+
+  // Create the layer once per page. Text extraction is cached per page proxy.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     let cancelled = false;
-    /** The painted set, captured so the cleanup closes over this page's runs. */
     const painted = paintedRef.current;
+    mapRef.current = { kind: 'empty' };
 
     (async () => {
       try {
-        const textContent = await page.getTextContent();
+        const textContent =
+          typeof getPageTextContent === 'function'
+            ? await getPageTextContent(page)
+            : await page.getTextContent();
         if (cancelled || !containerRef.current) return;
 
-        /**
-         * The map is built from the same items the layer renders, so the
-         * offsets it reports and the spans in the DOM cannot disagree.
-         */
         const map = buildTextMap(textContent.items);
         mapRef.current = map;
 
         const { TextLayer } = await getPdfJs();
         if (cancelled) return;
 
-        // A re-run under React StrictMode would otherwise stack a second copy of
-        // every span on top of the first.
         container.textContent = '';
         const layer = new TextLayer({
           textContentSource: textContent,
           container,
-          viewport,
+          viewport: viewportRef.current,
         });
         layerRef.current = layer;
         await layer.render();
         if (cancelled) return;
 
-        /**
-         * The spans PDF.js rendered, in item order.
-         *
-         * `textDivs` carries one element per text item, including the ones
-         * whose text is empty — and an empty run is never put in the document,
-         * so the attached elements are exactly the items the map numbered.
-         */
         const attached = (layer.textDivs ?? []).filter((element) => element.parentNode !== null);
         runsRef.current = attached.map((element, itemIndex) => ({ element, itemIndex }));
 
@@ -356,27 +348,20 @@ export function PdfTextLayer({
         onTextMapRef.current?.(map);
         paint();
       } catch (e) {
-        // A page with no text layer (a scan) yields nothing and throws nothing;
-        // a genuine failure must not take the canvas down with it.
-        console.error('failed to build text layer', e);
+        if (!cancelled) console.error('failed to build text layer', e);
       }
     })();
 
     return () => {
       cancelled = true;
-      // Cancel rather than abandon: an in-flight render holds a stream reader.
       layerRef.current?.cancel();
       layerRef.current = null;
       runsRef.current = [];
       painted.clear();
     };
-    // `viewport` is intentionally excluded: re-running this effect on zoom would
-    // re-extract the page text on every zoom step.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
-  // Zoom: PDF.js already knows how to re-measure and re-place the existing
-  // runs, which is far cheaper than throwing them away and re-reading the page.
   useEffect(() => {
     layerRef.current?.update({ viewport });
   }, [viewport]);

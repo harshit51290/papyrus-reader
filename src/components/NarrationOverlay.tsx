@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useNarration } from '@/store/narration';
+import { engineDisplayName, isTauri, voiceAccentLabel } from '@/lib/narration';
 import { KnownWordsText } from '@/components/KnownWordsText';
 import {
   neighbourSpeed,
@@ -90,16 +91,28 @@ export function NarrationOverlay({
   const status = useNarration((state) => state.status);
   const error = useNarration((state) => state.error);
   const busy = useNarration((state) => state.busy);
+  const voices = useNarration((state) => state.voices);
+  const selectedVoice = useNarration((state) => state.selectedVoice);
+  const paradeeInstalled = useNarration((state) => state.paradeeInstalled);
+  const installingParadee = useNarration((state) => state.installingParadee);
   const play = useNarration((state) => state.play);
   const pause = useNarration((state) => state.pause);
   const skip = useNarration((state) => state.skip);
   const seek = useNarration((state) => state.seek);
   const setSpeed = useNarration((state) => state.setSpeed);
   const supply = useNarration((state) => state.supply);
+  const loadVoices = useNarration((state) => state.loadVoices);
+  const selectVoice = useNarration((state) => state.selectVoice);
+  const installParadee = useNarration((state) => state.installParadee);
 
   const [selfTest, setSelfTest] = useState<SelfTest | null>(null);
   const [selfTestError, setSelfTestError] = useState<string | null>(null);
   const [segments, setSegments] = useState<readonly NarrationSegment[]>([]);
+
+  useEffect(() => {
+    if (!open || !isTauri()) return;
+    void loadVoices(documentId);
+  }, [open, documentId, loadVoices]);
 
   /**
    * The sentences of the page, as the narrator reads them.
@@ -237,6 +250,19 @@ export function NarrationOverlay({
     void play(documentId);
   }, [highlightedText, supply, seek, play, documentId, status.page]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -244,7 +270,7 @@ export function NarrationOverlay({
       role="dialog"
       aria-modal="true"
       aria-label="Narration"
-      className="fixed inset-0 z-40 flex flex-col bg-surface text-foreground"
+      className="fixed inset-0 z-50 flex flex-col bg-surface text-foreground"
     >
       <header className="flex items-center gap-3 border-b border-border px-6 py-3">
         <h2 className="text-sm font-medium">Narration</h2>
@@ -343,6 +369,43 @@ export function NarrationOverlay({
               +
             </button>
           </div>
+
+          {voices.length > 0 && (
+            <label className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">
+              <span>Voice</span>
+              <select
+                aria-label="Narration voice"
+                value={selectedVoice || status.engine.voice}
+                onChange={(event) => void selectVoice(event.target.value, documentId)}
+                className="bg-transparent text-xs text-foreground outline-none"
+              >
+                {voices.map((voice) => (
+                  <option key={voice.id} value={voice.id} disabled={!voice.installed}>
+                    {voice.name} ({voiceAccentLabel(voice.accent)} ·{' '}
+                    {engineDisplayName(voice.engine)})
+                    {voice.installed ? '' : ' — not installed'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {status.engine.available && (
+            <span className="rounded bg-accent/10 px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-accent">
+              {engineDisplayName(status.engine.backend)}
+            </span>
+          )}
+
+          {isTauri() && !paradeeInstalled && (
+            <button
+              type="button"
+              onClick={() => void installParadee(documentId)}
+              disabled={installingParadee}
+              className="rounded-md border border-accent px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent/10 disabled:opacity-50"
+            >
+              {installingParadee ? 'Installing Paradee 1.2…' : 'Install Paradee 1.2 (8.5 MB)'}
+            </button>
+          )}
         </section>
 
         {/* The queue. */}

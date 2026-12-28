@@ -66,36 +66,52 @@ export function CommandPalette() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [toggle]);
 
-  // Move focus in on open, and hand it back on close.
+  // Move focus in on open, close on Escape from anywhere in the palette, and hand focus back on close.
   useEffect(() => {
     if (!open) return;
     restoreFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     inputRef.current?.focus();
 
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      hide();
+    };
+    window.addEventListener('keydown', onEscape, true);
+
     return () => {
-      restoreFocusRef.current?.focus();
+      window.removeEventListener('keydown', onEscape, true);
+      const active = document.activeElement;
+      if (active === null || active === document.body) {
+        restoreFocusRef.current?.focus();
+      }
       restoreFocusRef.current = null;
     };
-  }, [open]);
+  }, [open, hide]);
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       switch (event.key) {
         case 'ArrowDown':
           event.preventDefault();
+          event.stopPropagation();
           moveSelection(1);
           break;
         case 'ArrowUp':
           event.preventDefault();
+          event.stopPropagation();
           moveSelection(-1);
           break;
         case 'Enter':
           event.preventDefault();
+          event.stopPropagation();
           runSelected();
           break;
         case 'Escape':
           event.preventDefault();
+          event.stopPropagation();
           hide();
           break;
         default:

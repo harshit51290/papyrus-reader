@@ -455,26 +455,26 @@ export const useAccessibility = create<AccessibilityState>()(
       setFocusRulerEnabled: (focusRulerEnabled) => set({ focusRulerEnabled }),
       setFocusRulerHeight: (focusRulerHeight) =>
         set({
-          focusRulerHeight: Math.min(
-            FOCUS_RULER_MAX,
-            Math.max(FOCUS_RULER_MIN, Math.round(focusRulerHeight)),
-          ),
+          focusRulerHeight: Number.isFinite(focusRulerHeight)
+            ? Math.min(FOCUS_RULER_MAX, Math.max(FOCUS_RULER_MIN, Math.round(focusRulerHeight)))
+            : get().focusRulerHeight,
         }),
       setDyslexiaSpacing: (dyslexiaSpacing) => set({ dyslexiaSpacing }),
       setReadingFont: (readingFont) => set({ readingFont }),
       setFontScale: (fontScale) =>
         set({
-          fontScale: Math.min(
-            FONT_SCALE_MAX,
-            Math.max(FONT_SCALE_MIN, Math.round(fontScale * 100) / 100),
-          ),
+          fontScale: Number.isFinite(fontScale)
+            ? Math.min(FONT_SCALE_MAX, Math.max(FONT_SCALE_MIN, Math.round(fontScale * 100) / 100))
+            : get().fontScale,
         }),
       setCursorScale: (cursorScale) => set({ cursorScale }),
       setReducedMotion: (reducedMotion) => set({ reducedMotion }),
       setFocusVisible: (focusVisible) => set({ focusVisible }),
       setAnimationSpeed: (animationSpeed) =>
         set({
-          animationSpeed: Math.min(3, Math.max(0, Math.round(animationSpeed * 100) / 100)),
+          animationSpeed: Number.isFinite(animationSpeed)
+            ? Math.min(3, Math.max(0, Math.round(animationSpeed * 100) / 100))
+            : get().animationSpeed,
         }),
       setStickyKeysFriendly: (stickyKeysFriendly) => set({ stickyKeysFriendly }),
       setColorblindSafePalette: (colorblindSafePalette) => set({ colorblindSafePalette }),
@@ -529,6 +529,7 @@ export const useAccessibility = create<AccessibilityState>()(
       },
 
       setReminderInterval: (kind, intervalMinutes) => {
+        if (!Number.isFinite(intervalMinutes)) return;
         const reminders = {
           ...get().reminders,
           [kind]: {
@@ -549,19 +550,22 @@ export const useAccessibility = create<AccessibilityState>()(
 
       setSessionLimitMinutes: (sessionLimitMinutes) =>
         set({
-          sessionLimitMinutes: Math.min(
-            SESSION_LIMIT_MAX,
-            Math.max(0, Math.round(sessionLimitMinutes)),
-          ),
+          sessionLimitMinutes: Number.isFinite(sessionLimitMinutes)
+            ? Math.min(SESSION_LIMIT_MAX, Math.max(0, Math.round(sessionLimitMinutes)))
+            : get().sessionLimitMinutes,
         }),
 
       readAmbientLight: async (read) => {
         const token = ++ambientToken;
-        const illuminance = await read();
-        // Only the newest reading may write. A stale response is dropped,
-        // not queued: the reader has already moved on.
-        if (token === ambientToken) {
-          set({ ambientIlluminance: illuminance });
+        try {
+          const illuminance = await read();
+          if (token === ambientToken) {
+            set({ ambientIlluminance: illuminance });
+          }
+        } catch {
+          if (token === ambientToken) {
+            set({ ambientIlluminance: null });
+          }
         }
       },
     }),
@@ -569,7 +573,6 @@ export const useAccessibility = create<AccessibilityState>()(
       name: 'papyrus.accessibility',
       version: 1,
       merge: mergeAccessibility,
-      // The ambient reading is a moment, not a setting.
       partialize: (state) => {
         const rest: Partial<AccessibilityState> = { ...state };
         delete rest.ambientIlluminance;
@@ -579,14 +582,7 @@ export const useAccessibility = create<AccessibilityState>()(
   ),
 );
 
-/**
- * Applies the document's attributes whenever the state changes.
- *
- * A subscription rather than a call in every setter: it also covers the
- * state that arrives from storage when the app rehydrates, which no setter
- * sees. And it applies the settings exactly once per change, rather than
- * once per setter that happens to touch a document-level field.
- */
 if (typeof document !== 'undefined') {
+  applyAccessibilityToDocument(useAccessibility.getState());
   useAccessibility.subscribe((state) => applyAccessibilityToDocument(state));
 }

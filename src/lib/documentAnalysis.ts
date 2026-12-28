@@ -39,6 +39,7 @@
  * so rather than reading indentation and guessing.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { invoke } from '@tauri-apps/api/core';
 import type { Insight } from '@/lib/insight';
 
@@ -625,9 +626,6 @@ export function toMla(citation: Citation): string {
  * would close an import cycle to save a two-line predicate. Both copies
  * carry this note; if one changes, change both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /**
  * Runs `real` when the Rust core is present, `fallback` when it is not.
@@ -805,7 +803,7 @@ export async function analysisRelatedConcepts(params: {
   const raw = await callOrFake(
     () =>
       invoke('analysis_related_concepts', {
-        document_id: params.documentId,
+        documentId: params.documentId,
         limit: params.limit,
       }),
     () => noText<RelatedConcept[]>(),
@@ -822,7 +820,7 @@ export async function analysisSuggestCollections(params: {
   documentId: string;
 }): Promise<Insight<CollectionSuggestion[]>> {
   const raw = await callOrFake(
-    () => invoke('analysis_suggest_collections', { document_id: params.documentId }),
+    () => invoke('analysis_suggest_collections', { documentId: params.documentId }),
     () => noText<CollectionSuggestion[]>(),
   );
   return parseInsight(raw, 'collections', (value) =>
@@ -837,7 +835,7 @@ export async function analysisSentiment(params: {
   documentId: string;
 }): Promise<Insight<Sentiment>> {
   const raw = await callOrFake(
-    () => invoke('analysis_sentiment', { document_id: params.documentId }),
+    () => invoke('analysis_sentiment', { documentId: params.documentId }),
     () => noText<Sentiment>(),
   );
   return parseInsight(raw, 'sentiment', (value) => parseSentiment(value, 'sentiment'));
@@ -846,7 +844,7 @@ export async function analysisSentiment(params: {
 /** The sentences that argue a point, support one, or qualify one. */
 export async function analysisClaims(params: { documentId: string }): Promise<Insight<Claim[]>> {
   const raw = await callOrFake(
-    () => invoke('analysis_claims', { document_id: params.documentId }),
+    () => invoke('analysis_claims', { documentId: params.documentId }),
     () => noText<Claim[]>(),
   );
   return parseInsight(raw, 'claims', (value) =>
@@ -860,7 +858,7 @@ export async function analysisAutoIndex(params: {
   limit: number;
 }): Promise<Insight<IndexEntry[]>> {
   const raw = await callOrFake(
-    () => invoke('analysis_auto_index', { document_id: params.documentId, limit: params.limit }),
+    () => invoke('analysis_auto_index', { documentId: params.documentId, limit: params.limit }),
     () => noText<IndexEntry[]>(),
   );
   return parseInsight(raw, 'index', (value) =>
@@ -873,7 +871,7 @@ export async function analysisExtractCitations(params: {
   documentId: string;
 }): Promise<Insight<Citation[]>> {
   const raw = await callOrFake(
-    () => invoke('analysis_extract_citations', { document_id: params.documentId }),
+    () => invoke('analysis_extract_citations', { documentId: params.documentId }),
     () => noText<Citation[]>(),
   );
   return parseInsight(raw, 'citations', (value) =>
@@ -886,7 +884,7 @@ export async function analysisPaperChecklist(params: {
   documentId: string;
 }): Promise<Insight<PaperCheck[]>> {
   const raw = await callOrFake(
-    () => invoke('analysis_paper_checklist', { document_id: params.documentId }),
+    () => invoke('analysis_paper_checklist', { documentId: params.documentId }),
     () => noText<PaperCheck[]>(),
   );
   return parseInsight(raw, 'paperChecklist', (value) =>

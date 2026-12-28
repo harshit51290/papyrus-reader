@@ -140,12 +140,14 @@ describe('App shell', () => {
     expect(screen.getByText('Import a PDF to get started.')).toBeInTheDocument();
   });
 
-  it('disables import in the browser preview', async () => {
+  it('supports local PDF import in the browser preview', async () => {
     useLibrary.setState({ isBrowserOnly: true });
 
     await renderApp();
 
-    expect(screen.getByLabelText('Import a PDF')).toBeDisabled();
+    const button = screen.getByLabelText('Import a PDF');
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute('title', 'Open a PDF from your device');
   });
 
   it('distinguishes an empty desktop library from the browser preview', async () => {

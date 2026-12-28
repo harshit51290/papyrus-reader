@@ -240,16 +240,16 @@ describe('version history (feature 496)', () => {
       await result.current.restoreVersion('a1', prior);
     });
 
-    // The row was written back to the old contentâ€¦
+    // The row was written back to the old content…
     expect(vi.mocked(updateAnnotation)).toHaveBeenLastCalledWith(
       'a1',
       expect.objectContaining({ content: 'first note' }),
     );
-    // â€¦and the restore itself recorded the state it displaced.
+    // …and the restore itself recorded the state it displaced.
     expect(result.current.versions('a1')[0].snapshot.content).toBe('second note');
   });
 
-  it('destroy drops the annotationâ€™s history', async () => {
+  it('destroy drops the annotation’s history', async () => {
     const { result } = renderHook(() => useAnnotations(docId));
 
     await waitFor(() => expect(result.current.annotations).toHaveLength(1));

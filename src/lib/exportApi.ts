@@ -23,6 +23,7 @@
  * forwarding a string the core would have to trust.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { invoke } from '@tauri-apps/api/core';
 
 /** How a document's annotations can be exported. */
@@ -99,9 +100,6 @@ const TEXT_FORMAT_TOKEN: Record<TextExportFormat, 'plain' | 'markdown'> = {
  * two-line predicate. Both copies carry this note; if one changes, change
  * both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /**
  * Runs `real` when the Rust core is present, `fallback` when it is not.
@@ -229,7 +227,7 @@ export async function splitPdf(params: {
       invoke('export_split_pdf', {
         source: params.source,
         mode: splitModeToWire(params.mode),
-        out_dir: params.outDir,
+        outDir: params.outDir,
       }),
     () => browserRefusal('export_split_pdf'),
   );
@@ -302,7 +300,7 @@ export async function extractEmbeddedFiles(params: {
     () =>
       invoke('export_extract_embedded_files', {
         source: params.source,
-        out_dir: params.outDir,
+        outDir: params.outDir,
       }),
     () => browserRefusal('export_extract_embedded_files'),
   );
@@ -321,7 +319,7 @@ export async function exportAnnotationsAs(params: {
   const raw = await callOrFake(
     () =>
       invoke('export_annotations_as', {
-        document_id: params.documentId,
+        documentId: params.documentId,
         format: ANNOTATION_FORMAT_TOKEN[params.format],
       }),
     () => browserRefusal('export_annotations_as'),
@@ -338,7 +336,7 @@ export async function exportAnnotationsToFile(params: {
   await callOrFake(
     () =>
       invoke('export_annotations_to_file', {
-        document_id: params.documentId,
+        documentId: params.documentId,
         format: ANNOTATION_FORMAT_TOKEN[params.format],
         output: params.output,
       }),

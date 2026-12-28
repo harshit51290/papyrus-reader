@@ -85,7 +85,7 @@ describe('merge and split', () => {
       {
         source: 'book.pdf',
         mode: { kind: 'ranges', parts: [{ name: 'One', range: '1-2' }] },
-        out_dir: 'parts',
+        outDir: 'parts',
       },
       ['parts/01 One.pdf'],
     );
@@ -95,7 +95,7 @@ describe('merge and split', () => {
     await expectInvoke(
       () => splitPdf({ source: 'book.pdf', mode: { kind: 'bookmarks' }, outDir: 'parts' }),
       'export_split_pdf',
-      { source: 'book.pdf', mode: { kind: 'bookmarks' }, out_dir: 'parts' },
+      { source: 'book.pdf', mode: { kind: 'bookmarks' }, outDir: 'parts' },
       [],
     );
   });
@@ -104,7 +104,7 @@ describe('merge and split', () => {
     await expectInvoke(
       () => splitPdf({ source: 'book.pdf', mode: { kind: 'size', maxPages: 50 }, outDir: 'parts' }),
       'export_split_pdf',
-      { source: 'book.pdf', mode: { kind: 'size', max_pages: 50 }, out_dir: 'parts' },
+      { source: 'book.pdf', mode: { kind: 'size', max_pages: 50 }, outDir: 'parts' },
       [],
     );
   });
@@ -188,7 +188,7 @@ describe('fonts and embedded files', () => {
     await expectInvoke(
       () => extractEmbeddedFiles({ source: 'book.pdf', outDir: 'files' }),
       'export_extract_embedded_files',
-      { source: 'book.pdf', out_dir: 'files' },
+      { source: 'book.pdf', outDir: 'files' },
       [],
     );
   });
@@ -205,19 +205,19 @@ describe('annotation export', () => {
     await expectInvoke(
       () => exportAnnotationsAs({ documentId: 'doc-1', format: 'csv' }),
       'export_annotations_as',
-      { document_id: 'doc-1', format: 'csv' },
+      { documentId: 'doc-1', format: 'csv' },
       'id,page\n',
     );
     await expectInvoke(
       () => exportAnnotationsAs({ documentId: 'doc-1', format: 'json' }),
       'export_annotations_as',
-      { document_id: 'doc-1', format: 'json' },
+      { documentId: 'doc-1', format: 'json' },
       '[]',
     );
     await expectInvoke(
       () => exportAnnotationsAs({ documentId: 'doc-1', format: 'xfdf' }),
       'export_annotations_as',
-      { document_id: 'doc-1', format: 'xfdf' },
+      { documentId: 'doc-1', format: 'xfdf' },
       '<xfdf/>',
     );
   });
@@ -231,7 +231,7 @@ describe('annotation export', () => {
           output: 'highlights.xfdf',
         }),
       'export_annotations_to_file',
-      { document_id: 'doc-1', format: 'xfdf', output: 'highlights.xfdf' },
+      { documentId: 'doc-1', format: 'xfdf', output: 'highlights.xfdf' },
       undefined,
     );
   });

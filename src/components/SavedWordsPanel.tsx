@@ -71,7 +71,7 @@ export function SavedWordsPanel({ documentId = '', cards: cardsProp, onClose }: 
   };
 
   return (
-    <aside aria-label="Saved words" className="flex w-80 shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
+    <aside aria-label="Saved words" className="flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
       <div className="flex items-center justify-between border-b border-border px-4 py-2">
         <h2 className="text-sm font-medium">Saved words</h2>
         {onClose !== undefined && (
@@ -81,7 +81,7 @@ export function SavedWordsPanel({ documentId = '', cards: cardsProp, onClose }: 
             aria-label="Close saved words panel"
             className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <span aria-hidden>x</span>
+            <span aria-hidden>×</span>
           </button>
         )}
       </div>

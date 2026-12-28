@@ -442,40 +442,29 @@
    why the opacity is also raised here: `screen` on black starts from nothing,
    where `multiply` on white starts from full. */
 .pdf-page-invert .ann-quad {
-  mix-blend-mode: screen;
-  opacity: calc(var(--ann-opacity, 0.38) * 1.35);
+  /* Pre-invert so parent filter: invert(1) hue-rotate(180deg) yields the true highlight hue on dark paper. */
+  mix-blend-mode: multiply;
+  filter: invert(1) hue-rotate(180deg);
+  opacity: calc(var(--ann-opacity, 0.38) * 1.15);
 }
 
-/* Sepia keeps the page light, so it stays a multiply. Written out rather than
-   left to inheritance: the pair above reads as though every non-invert case
-   were an assumption, and it should be a decision. */
+/* Sepia keeps the page light, so it stays a multiply. */
 .pdf-page-sepia .ann-quad {
   mix-blend-mode: multiply;
 }
 
-/* Underline and strikethrough are thin rules *drawn over* the glyph band rather
-   than a wash behind it — and they get a zero-height box with borders, where a
-   highlight fills its band. Drawing an underline as a fat translucent box reads
-   as a highlight in the wrong colour, which is precisely what TYPE_BAND exists
-   to prevent. */
 .ann-underline {
   background-color: transparent;
-  /* Zero height, so the rule sits exactly at the line box's baseline edge with
-     no fill to muddy the glyph descenders. */
   --ann-band-height: 0;
-  border-bottom: 2px solid var(--ann-color, #facc15);
+  border-bottom: 2px solid var(--ann-color, hsl(var(--accent)));
   mix-blend-mode: normal;
   border-radius: 0;
 }
 
 .ann-strikeout {
   background-color: transparent;
-  /* Zero height with rules on both edges: the two borders meet in the middle of
-     the band, which is where a strikethrough belongs. A centred border alone
-     would sit on the box edge and read as an underline. */
   --ann-band-height: 0;
-  border-top: 2px solid var(--ann-color, #facc15);
-  border-bottom: 2px solid var(--ann-color, #facc15);
+  border-top: 2px solid var(--ann-color, hsl(var(--accent)));
   mix-blend-mode: normal;
   border-radius: 0;
 }

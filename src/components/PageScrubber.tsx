@@ -65,7 +65,8 @@ export function PageScrubber({
   const onPointerMove = (event: React.PointerEvent<HTMLInputElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     if (box.width <= 0) return;
-    setHoverPage(pageForFraction((event.clientX - box.left) / box.width, count));
+    const nextPage = pageForFraction((event.clientX - box.left) / box.width, count);
+    setHoverPage((prev) => (prev === nextPage ? prev : nextPage));
   };
 
   return (
@@ -89,7 +90,7 @@ export function PageScrubber({
 
       {hoverPage !== null && (
         <div
-          className="reader-scrubber-preview pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 rounded-md border border-border bg-elevated p-1 shadow-lg"
+          className="reader-scrubber-preview pointer-events-none absolute left-1/2 top-full z-40 mt-2 -translate-x-1/2 rounded-md border border-border bg-elevated p-1 shadow-lg"
           data-testid="scrubber-preview"
         >
           <PagePreview
@@ -105,17 +106,6 @@ export function PageScrubber({
   );
 }
 
-/**
- * The page under the pointer, rendered small.
- *
- * The page number is always shown, even when the page itself cannot be
- * rendered: a preview that says "page 240" is still a preview, and a reader
- * whose document has no thumbnail yet should not be left with nothing.
- *
- * Exported because the scroll view needs the same preview for the page
- * thumbnail on hover over the scrollbar (feature 154), and a preview that
- * exists twice is a preview that will disagree.
- */
 export function PagePreview({
   page,
   document: openDocument,
@@ -132,6 +122,7 @@ export function PagePreview({
   const [proxy, setProxy] = useState<PDFPageProxy | null>(null);
 
   useEffect(() => {
+    setProxy(null);
     const doc = openDocument ?? getCurrentDocument();
     if (!doc) return;
     let cancelled = false;
@@ -141,24 +132,18 @@ export function PagePreview({
         if (!cancelled) setProxy(found);
       })
       .catch(() => {
-        // A page that will not load is a page with no preview. The number is
-        // still worth showing.
+        if (!cancelled) setProxy(null);
       });
     return () => {
       cancelled = true;
     };
   }, [page, openDocument]);
 
-  /**
-   * The scale that fits the page into the preview's width.
-   *
-   * Every thumbnail is the same width whatever the page's shape, so a
-   * landscape page is a short wide strip and a portrait page a tall one.
-   */
   const scale = useMemo(() => {
     if (!proxy) return 0;
     try {
-      const viewport = proxy.getViewport({ scale: 1, rotation });
+      const totalRotation = (((proxy.rotate || 0) + rotation) % 360 + 360) % 360;
+      const viewport = proxy.getViewport({ scale: 1, rotation: totalRotation });
       return viewport.width > 0 ? width / viewport.width : 0;
     } catch {
       return 0;

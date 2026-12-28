@@ -13,6 +13,8 @@ import {
   type Accent,
 } from '@/lib/pronunciation';
 import { PACK_AUDIO_UNAVAILABLE_NOTE, pronunciationButtonLabel } from '@/lib/pronunciationPlayback';
+import { isTauri } from '@/lib/tauriEnv';
+import { speakNarrationWord } from '@/lib/narration';
 import { synonymTerms } from '@/lib/thesaurus';
 import { wordFamily } from '@/lib/wordFamily';
 import { matchKey } from '@/lib/knownWords';
@@ -221,13 +223,32 @@ export function DictionaryCard({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            disabled={audioKey === ''}
-            aria-label={pronunciationButtonLabel(audioKey)}
-            title={pronunciationButtonLabel(audioKey)}
-            onClick={() => setPronunciationNote(PACK_AUDIO_UNAVAILABLE_NOTE)}
-            className="rounded-md border border-border p-1 text-muted-foreground disabled:opacity-40"
+            disabled={audioKey === '' && !(isTauri() && headword !== '')}
+            aria-label={
+              isTauri() && headword !== ''
+                ? `Pronounce ${headword} (${accent === 'en-gb' ? 'UK' : 'US'})`
+                : pronunciationButtonLabel(audioKey)
+            }
+            title={
+              isTauri() && headword !== ''
+                ? `Pronounce ${headword} using local TTS (${accent === 'en-gb' ? 'UK' : 'US'})`
+                : pronunciationButtonLabel(audioKey)
+            }
+            onClick={() => {
+              if (isTauri() && headword !== '') {
+                const voice = accent === 'en-gb' ? 'bf_isabella' : 'af_heart';
+                void speakNarrationWord(headword, voice).catch((err: unknown) => {
+                  setPronunciationNote(
+                    err instanceof Error ? err.message : PACK_AUDIO_UNAVAILABLE_NOTE,
+                  );
+                });
+                return;
+              }
+              setPronunciationNote(PACK_AUDIO_UNAVAILABLE_NOTE);
+            }}
+            className="rounded-md border border-border p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
           >
-            {audioKey === '' ? (
+            {audioKey === '' && !(isTauri() && headword !== '') ? (
               <VolumeX className="h-4 w-4" aria-hidden />
             ) : (
               <Volume2 className="h-4 w-4" aria-hidden />

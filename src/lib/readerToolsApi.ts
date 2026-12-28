@@ -25,6 +25,7 @@
  * that matters.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as openUrl } from '@tauri-apps/plugin-shell';
@@ -122,9 +123,6 @@ export interface ResolvedLink {
  * importing `isTauri` back from it would close an import cycle to save a
  * two-line predicate. Both copies carry this note; if one changes, change both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /**
  * Runs `real` when the Rust core is present, `fallback` when it is not.
@@ -343,7 +341,7 @@ export async function documentProperties(params: {
   documentId: string;
 }): Promise<DocumentProperties> {
   const raw = await callOrFake(
-    () => invoke('document_properties', { document_id: params.documentId }),
+    () => invoke('document_properties', { documentId: params.documentId }),
     () => browserRefusal('document_properties'),
   );
   return parseProperties(raw);
@@ -362,7 +360,7 @@ export async function documentUpdateMetadata(params: {
   const raw = await callOrFake(
     () =>
       invoke('document_update_metadata', {
-        document_id: params.documentId,
+        documentId: params.documentId,
         metadata: params.metadata,
       }),
     () => browserRefusal('document_update_metadata'),
@@ -375,7 +373,7 @@ export async function documentUpdateMetadata(params: {
  */
 export async function documentPermissions(params: { documentId: string }): Promise<Permissions> {
   const raw = await callOrFake(
-    () => invoke('document_permissions', { document_id: params.documentId }),
+    () => invoke('document_permissions', { documentId: params.documentId }),
     () => browserRefusal('document_permissions'),
   );
   return parsePermissions(raw);
@@ -395,7 +393,7 @@ export async function documentLinks(params: {
   page: number;
 }): Promise<PageLink[]> {
   const raw = await callOrFake(
-    () => invoke('document_links', { document_id: params.documentId, page: params.page }),
+    () => invoke('document_links', { documentId: params.documentId, page: params.page }),
     () => browserRefusal('document_links'),
   );
   return arr(raw, 'links').map(parsePageLink);
@@ -415,9 +413,9 @@ export async function documentResolveLink(params: {
   const raw = await callOrFake(
     () =>
       invoke('document_resolve_link', {
-        document_id: params.documentId,
+        documentId: params.documentId,
         page: params.page,
-        annotation_id: params.annotationId,
+        annotationId: params.annotationId,
       }),
     () => browserRefusal('document_resolve_link'),
   );

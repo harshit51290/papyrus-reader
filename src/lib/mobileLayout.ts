@@ -18,7 +18,7 @@ export type LayoutMode = 'compact' | 'medium' | 'wide';
 /** A small window gets one pane; a medium window gets a narrower side panel. */
 export function layoutForWidth(width: number): LayoutMode {
   if (!Number.isFinite(width) || width <= 0) return 'compact';
-  if (width <= 640) return 'compact';
+  if (width < COMPACT_BREAKPOINT) return 'compact';
   if (width <= 1007) return 'medium';
   return 'wide';
 }

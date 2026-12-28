@@ -26,7 +26,13 @@ import {
  * text, a button and a highlighted passage — because the question a reader
  * is asking is not "what colour is this" but "can I read this".
  */
-export function ThemeBuilder({ onSaved }: { onSaved?: (name: string) => void }) {
+export function ThemeBuilder({
+  onSaved,
+  onCancel,
+}: {
+  onSaved?: (name: string) => void;
+  onCancel?: () => void;
+}) {
   const theme = useAppearance((state) => state.theme);
   const customThemes = useAppearance((state) => state.customThemes);
   const saveCustomTheme = useAppearance((state) => state.saveCustomTheme);
@@ -45,7 +51,6 @@ export function ThemeBuilder({ onSaved }: { onSaved?: (name: string) => void }) 
   const tokens = useMemo(() => deriveTheme(knobs), [knobs]);
   const report = useMemo(() => assertReadable(tokens), [tokens]);
 
-  /** Puts the builder back to the theme the reader is looking at. */
   function handleReset() {
     if (!current) return;
     setKnobs(themeToDerivation(current.tokens));
@@ -80,7 +85,19 @@ export function ThemeBuilder({ onSaved }: { onSaved?: (name: string) => void }) 
   return (
     <div className="space-y-6">
       <section className="space-y-4">
-        <h4 className="text-sm font-medium">Build a theme</h4>
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-sm font-medium">Build a theme</h4>
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Close theme builder"
+              className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Cancel
+            </button>
+          )}
+        </div>
 
         <Slider
           id="theme-base-hue"

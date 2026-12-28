@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { PdfViewer } from '@/components/PdfViewer';
 import type { LayoutMode } from '@/store/reader';
 
@@ -69,6 +69,8 @@ vi.mock('@/lib/pdf', async () => {
     // The one boundary a unit test cannot cross: PDF.js needs a real worker.
     // Everything downstream of the loaded proxy is the real code path.
     openDocument: vi.fn(async () => makeDoc()),
+    openDocumentTask: vi.fn(() => ({ promise: Promise.resolve(makeDoc()), cancel: vi.fn() })),
+    getPageTextContent: vi.fn((page: PDFPageProxy) => page.getTextContent()),
   };
 });
 

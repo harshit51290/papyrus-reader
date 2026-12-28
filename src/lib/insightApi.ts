@@ -18,6 +18,7 @@
  *    apart.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CefrBand,
@@ -43,9 +44,6 @@ import { isCefrBand, isSummaryLength } from '@/lib/insight';
  * two-line predicate. Both copies carry this note; if one changes, change
  * both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /**
  * Runs `real` when the Rust core is present, `fallback` when it is not.
@@ -271,7 +269,7 @@ export async function insightSummarize(params: {
 }): Promise<Insight<SummaryLine[]>> {
   if (!isSummaryLength(params.length)) throw new Error('insight: unknown summary length');
   const raw = await callOrFake(
-    () => invoke('insight_summarize', { document_id: params.documentId, length: params.length }),
+    () => invoke('insight_summarize', { documentId: params.documentId, length: params.length }),
     () => noText<SummaryLine[]>(),
   );
   return parseInsight(raw, 'summary', parseSummaryLines);
@@ -283,7 +281,7 @@ export async function insightKeyTerms(params: {
   limit: number;
 }): Promise<Insight<KeyTerm[]>> {
   const raw = await callOrFake(
-    () => invoke('insight_key_terms', { document_id: params.documentId, limit: params.limit }),
+    () => invoke('insight_key_terms', { documentId: params.documentId, limit: params.limit }),
     () => noText<KeyTerm[]>(),
   );
   return parseInsight(raw, 'keyTerms', parseKeyTerms);
@@ -294,7 +292,7 @@ export async function insightAutoChapters(params: {
   documentId: string;
 }): Promise<Insight<ChapterProposal[]>> {
   const raw = await callOrFake(
-    () => invoke('insight_auto_chapters', { document_id: params.documentId }),
+    () => invoke('insight_auto_chapters', { documentId: params.documentId }),
     () => noText<ChapterProposal[]>(),
   );
   return parseInsight(raw, 'chapters', parseChapterProposals);
@@ -305,7 +303,7 @@ export async function insightReadingLevel(params: {
   documentId: string;
 }): Promise<Insight<ReadingLevel>> {
   const raw = await callOrFake(
-    () => invoke('insight_reading_level', { document_id: params.documentId }),
+    () => invoke('insight_reading_level', { documentId: params.documentId }),
     () => noText<ReadingLevel>(),
   );
   return parseInsight(raw, 'readingLevel', (value) => parseReadingLevel(value, 'readingLevel'));
@@ -318,7 +316,7 @@ export async function insightDifficultWords(params: {
 }): Promise<Insight<DifficultWord[]>> {
   const raw = await callOrFake(
     () =>
-      invoke('insight_difficult_words', { document_id: params.documentId, limit: params.limit }),
+      invoke('insight_difficult_words', { documentId: params.documentId, limit: params.limit }),
     () => noText<DifficultWord[]>(),
   );
   return parseInsight(raw, 'difficultWords', parseDifficultWords);
@@ -330,7 +328,7 @@ export async function insightAutoGlossary(params: {
   limit: number;
 }): Promise<Insight<GlossaryEntry[]>> {
   const raw = await callOrFake(
-    () => invoke('insight_auto_glossary', { document_id: params.documentId, limit: params.limit }),
+    () => invoke('insight_auto_glossary', { documentId: params.documentId, limit: params.limit }),
     () => noText<GlossaryEntry[]>(),
   );
   return parseInsight(raw, 'glossary', parseGlossaryEntries);
@@ -343,7 +341,7 @@ export async function insightSuggestHighlights(params: {
 }): Promise<Insight<SummaryLine[]>> {
   const raw = await callOrFake(
     () =>
-      invoke('insight_suggest_highlights', { document_id: params.documentId, limit: params.limit }),
+      invoke('insight_suggest_highlights', { documentId: params.documentId, limit: params.limit }),
     () => noText<SummaryLine[]>(),
   );
   return parseInsight(raw, 'highlights', parseSummaryLines);
@@ -354,7 +352,7 @@ export async function insightSuggestTags(params: {
   documentId: string;
 }): Promise<Insight<string[]>> {
   const raw = await callOrFake(
-    () => invoke('insight_suggest_tags', { document_id: params.documentId }),
+    () => invoke('insight_suggest_tags', { documentId: params.documentId }),
     () => noText<string[]>(),
   );
   return parseInsight(raw, 'tags', (value) => strArr(value, 'tags'));
@@ -365,7 +363,7 @@ export async function insightDuplicateParagraphs(params: {
   documentId: string;
 }): Promise<Insight<DuplicateParagraph[]>> {
   const raw = await callOrFake(
-    () => invoke('insight_duplicate_paragraphs', { document_id: params.documentId }),
+    () => invoke('insight_duplicate_paragraphs', { documentId: params.documentId }),
     () => noText<DuplicateParagraph[]>(),
   );
   return parseInsight(raw, 'duplicates', parseDuplicateParagraphs);
@@ -376,7 +374,7 @@ export async function insightTerminologyDrift(params: {
   documentId: string;
 }): Promise<Insight<TermDrift[]>> {
   const raw = await callOrFake(
-    () => invoke('insight_terminology_drift', { document_id: params.documentId }),
+    () => invoke('insight_terminology_drift', { documentId: params.documentId }),
     () => noText<TermDrift[]>(),
   );
   return parseInsight(raw, 'drift', parseTermDrifts);
@@ -388,7 +386,7 @@ export async function insightQuiz(params: {
   count: number;
 }): Promise<Insight<QuizQuestion[]>> {
   const raw = await callOrFake(
-    () => invoke('insight_quiz', { document_id: params.documentId, count: params.count }),
+    () => invoke('insight_quiz', { documentId: params.documentId, count: params.count }),
     () => noText<QuizQuestion[]>(),
   );
   return parseInsight(raw, 'quiz', parseQuizQuestions);

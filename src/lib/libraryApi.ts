@@ -21,6 +21,7 @@
  * strings everywhere.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { invoke } from '@tauri-apps/api/core';
 import type { Document } from '@/lib/api';
 import type { Streak } from '@/lib/study';
@@ -480,9 +481,6 @@ function parseSeriesGroup(raw: unknown, field: string): SeriesGroup {
  * save a two-line predicate. Both copies carry this note; if one changes,
  * change both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /**
  * Runs `real` when the Rust core is present, `fallback` when it is not.
@@ -560,9 +558,9 @@ export async function libraryCreateCollection(params: {
       invoke('library_create_collection', {
         name: params.name,
         description: params.description ?? null,
-        color: params.color ?? null,
+        colour: params.color ?? null,
         icon: params.icon ?? null,
-        parent_id: params.parentId ?? null,
+        parentId: params.parentId ?? null,
       }),
     () => {
       throw desktopOnly('creating a collection');
@@ -642,7 +640,7 @@ export async function libraryCreateTag(params: {
   color?: string | null;
 }): Promise<Tag> {
   const raw = await callOrFake(
-    () => invoke('library_create_tag', { name: params.name, color: params.color ?? null }),
+    () => invoke('library_create_tag', { name: params.name, colour: params.color ?? null }),
     () => {
       throw desktopOnly('creating a tag');
     },
@@ -690,8 +688,8 @@ export async function librarySetDocumentTags(params: {
   await callOrFake(
     () =>
       invoke('library_set_document_tags', {
-        document_id: params.documentId,
-        tag_ids: params.tagIds,
+        documentId: params.documentId,
+        tagIds: params.tagIds,
       }),
     () => {
       throw desktopOnly('tagging a document');
@@ -711,8 +709,8 @@ export async function libraryAddToCollection(params: {
   await callOrFake(
     () =>
       invoke('library_add_to_collection', {
-        document_id: params.documentId,
-        collection_id: params.collectionId,
+        documentId: params.documentId,
+        collectionId: params.collectionId,
       }),
     () => {
       throw desktopOnly('filing a document');
@@ -728,8 +726,8 @@ export async function libraryRemoveFromCollection(params: {
   await callOrFake(
     () =>
       invoke('library_remove_from_collection', {
-        document_id: params.documentId,
-        collection_id: params.collectionId,
+        documentId: params.documentId,
+        collectionId: params.collectionId,
       }),
     () => {
       throw desktopOnly('unfiling a document');
@@ -745,8 +743,8 @@ export async function libraryMoveToCollection(params: {
   await callOrFake(
     () =>
       invoke('library_move_to_collection', {
-        document_id: params.documentId,
-        collection_id: params.collectionId,
+        documentId: params.documentId,
+        collectionId: params.collectionId,
       }),
     () => {
       throw desktopOnly('moving a document');
@@ -911,8 +909,8 @@ export async function libraryMergeDuplicates(params: {
   await callOrFake(
     () =>
       invoke('library_merge_duplicates', {
-        keep_id: params.keepId,
-        remove_ids: params.removeIds,
+        keepId: params.keepId,
+        removeIds: params.removeIds,
       }),
     () => {
       throw desktopOnly('merging duplicates');
@@ -973,8 +971,8 @@ export async function librarySetReadingGoal(params: {
   const raw = await callOrFake(
     () =>
       invoke('library_set_reading_goal', {
-        target_documents: params.targetDocuments,
-        target_minutes: params.targetMinutes,
+        targetDocuments: params.targetDocuments,
+        targetMinutes: params.targetMinutes,
       }),
     () => {
       throw desktopOnly('setting a reading goal');
@@ -1049,8 +1047,8 @@ export async function libraryListFiltered(params: {
     () =>
       invoke('library_list_filtered', {
         filters: params.filters,
-        sort_field: params.sortField ?? null,
-        sort_direction: params.sortDirection ?? null,
+        sortField: params.sortField ?? null,
+        sortDirection: params.sortDirection ?? null,
         limit: params.limit ?? null,
       }),
     () => [],
@@ -1090,7 +1088,7 @@ export async function libraryBatchMove(params: {
   collectionId: string;
 }): Promise<number> {
   const raw = await callOrFake(
-    () => invoke('library_batch_move', { ids: params.ids, collection_id: params.collectionId }),
+    () => invoke('library_batch_move', { ids: params.ids, collectionId: params.collectionId }),
     () => {
       throw desktopOnly('moving a batch');
     },

@@ -65,7 +65,7 @@
    Off by default, because a blurred backdrop over a page of text is a
    readability cost the reader did not ask for. */
 [data-transparency='true'] {
-  background-color: color-mix(in srgb, var(--background) 82%, transparent);
+  background-color: color-mix(in srgb, hsl(var(--background)) 82%, transparent);
   backdrop-filter: blur(14px);
 }
 
@@ -80,19 +80,20 @@
   height: 0;
 }
 
-/* Feature 912: animation speed.
-   The multiplier is applied to the root so every transition the app declares
-   is scaled by the same factor. */
+/* Feature 912: animation speed. */
 [data-animation-speed='fast'] {
   --animation-speed: 0.5;
+  --motion-speed: 0.5;
 }
 
 [data-animation-speed='normal'] {
   --animation-speed: 1;
+  --motion-speed: 1;
 }
 
 [data-animation-speed='slow'] {
   --animation-speed: 2;
+  --motion-speed: 2;
 }
 
 /* Feature 913: animation off. */
@@ -104,17 +105,12 @@
   transition-duration: 0.001ms !important;
 }
 
-/* Feature 897: toolbar position.
-   The toolbar is a flex child in the shell, so its position is a layout
-   decision rather than a class the reader surface has to know about. */
+/* Feature 897: toolbar position — moves toolbar just above StatusBar (order: 20). */
 .toolbar-position-bottom {
-  order: 1;
+  order: 10;
 }
 
-/* Feature 895: sidebar position.
-   The shell's panes are flex children, so moving the sidebar to the right
-   is a change of order rather than of geometry. The shell marks its panes
-   with `app-sidebar` and `app-main`. */
+/* Feature 895: sidebar position. */
 [data-sidebar-position='right'] .app-sidebar {
   order: 2;
 }
@@ -123,8 +119,7 @@
   order: 1;
 }
 
-/* Feature 896: sidebar auto-collapse. The shell collapses the rail rather
-   than hiding it, so the reader can still get it back. */
+/* Feature 896: sidebar auto-collapse. */
 [data-sidebar-collapse='always'] .app-sidebar {
   width: 0;
   min-width: 0;
@@ -148,29 +143,23 @@
   cursor: grab;
 }
 
-/* Feature 889: rounded corners.
-   The radius is a token, so turning the corners off is a token value rather
-   than a rule per component. */
+/* Feature 889: rounded corners. */
 [data-rounded='false'] {
   --radius: 0px;
 }
 
-/* Feature 921: icon theme.
-   Lucide draws its icons with `fill="none"` as a presentation attribute,
-   and a CSS `fill` beats a presentation attribute, so the theme is a single
-   rule rather than a second copy of every icon. */
-[data-icon-theme='filled'] svg {
+/* Feature 921: icon theme — scoped to Lucide UI icons so charts/rings/ink stay intact. */
+[data-icon-theme='filled'] svg.lucide {
   fill: currentColor;
+  fill-opacity: 0.22;
 }
 
-[data-icon-theme='duotone'] svg {
+[data-icon-theme='duotone'] svg.lucide {
   fill: currentColor;
-  fill-opacity: 0.28;
+  fill-opacity: 0.16;
 }
 
-/* Feature 919: cover aspect ratio.
-   The ratio is written on the root as `--cover-ratio` so the library grid
-   can use it without knowing which shape was chosen. */
+/* Feature 919: cover aspect ratio. */
 [data-cover-aspect] .library-cover {
   aspect-ratio: var(--cover-ratio, 2 / 3);
 }
@@ -189,9 +178,7 @@
   display: none;
 }
 
-/* Feature 916: always show the page numbers.
-   Hidden until the reader asks for them: the toolbar already carries a page
-   field, and a second number on screen is a number nobody looks at twice. */
+/* Feature 916: always show the page numbers. */
 .page-number-overlay {
   display: none;
 }
@@ -207,12 +194,11 @@
 }
 
 [data-tab-style='document'] .app-tab[data-active='true'] {
-  border: 1px solid var(--border);
+  border: 1px solid hsl(var(--border));
   border-bottom: none;
 }
 
-/* Feature 933: colour-coded tabs. The document's own colour comes from a
-   custom property the tab sets; the theme supplies the fallback. */
+/* Feature 933: colour-coded tabs. */
 [data-color-coded-tabs='true'] .app-tab {
-  border-top: 2px solid var(--tab-colour, var(--accent));
+  border-top: 2px solid var(--tab-colour, hsl(var(--accent)));
 }

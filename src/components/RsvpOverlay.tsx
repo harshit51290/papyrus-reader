@@ -120,23 +120,39 @@ export function RsvpOverlay({
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target instanceof HTMLElement ? event.target : null;
-      // Never steal keys from a control the reader is operating.
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }
+        return;
+      }
 
-      if (event.key === ' ' || event.key === 'Spacebar' || event.key === 'ArrowRight') {
+      if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        event.stopPropagation();
         advance();
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
+        event.stopPropagation();
         retreat();
-      } else if (event.key === 'Escape') {
+      } else if (
+        (event.key === ' ' || event.key === 'Spacebar') &&
+        target?.tagName !== 'BUTTON'
+      ) {
         event.preventDefault();
-        onClose();
+        event.stopPropagation();
+        advance();
       }
     }
 
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [advance, retreat, onClose]);
 
   const chunk = chunks[index];

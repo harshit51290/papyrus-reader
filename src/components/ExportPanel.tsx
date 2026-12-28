@@ -101,8 +101,11 @@ export function ExportPanel({ open, documentId, documentTitle, onClose }: Export
   );
 
   useEffect(() => {
-    setOutputPath((current) => (current === '' ? suggestedName : current));
-  }, [suggestedName]);
+    setOutputPath(suggestedName);
+    setCoverPath('');
+    setChosenChapters([]);
+    setOutcome(null);
+  }, [documentId, suggestedName]);
 
   /** Reads everything the panel shows. */
   const refresh = useCallback(async () => {

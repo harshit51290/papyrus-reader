@@ -206,33 +206,45 @@ export function ExportFormatsPanel({
 
   /** Asks the reader for the vault the notes go into. */
   const chooseVault = useCallback(async () => {
-    const chosen = await openDialog({
-      directory: true,
-      multiple: false,
-      title: 'Choose the Obsidian vault',
-      defaultPath: safeFileName(documentTitle),
-    });
-    if (typeof chosen === 'string') setVaultPath(chosen);
+    try {
+      const chosen = await openDialog({
+        directory: true,
+        multiple: false,
+        title: 'Choose the Obsidian vault',
+        defaultPath: safeFileName(documentTitle),
+      });
+      if (typeof chosen === 'string') setVaultPath(chosen);
+    } catch (failure) {
+      setError(message(failure));
+    }
   }, [documentTitle]);
 
   /** Asks the reader where the Evernote file goes. */
   const chooseEnex = useCallback(async () => {
-    const chosen = await saveDialog({
-      title: 'Save the Evernote notes',
-      defaultPath: `${safeFileName(documentTitle)}.enex`,
-      filters: [{ name: 'Evernote export', extensions: ['enex'] }],
-    });
-    if (typeof chosen === 'string') setEnexPath(chosen);
+    try {
+      const chosen = await saveDialog({
+        title: 'Save the Evernote notes',
+        defaultPath: `${safeFileName(documentTitle)}.enex`,
+        filters: [{ name: 'Evernote export', extensions: ['enex'] }],
+      });
+      if (typeof chosen === 'string') setEnexPath(chosen);
+    } catch (failure) {
+      setError(message(failure));
+    }
   }, [documentTitle]);
 
   /** Asks the reader where the PDF goes. */
   const choosePdf = useCallback(async () => {
-    const chosen = await saveDialog({
-      title: 'Save the PDF',
-      defaultPath: 'notes.pdf',
-      filters: [{ name: 'PDF', extensions: ['pdf'] }],
-    });
-    if (typeof chosen === 'string') setPdfPath(chosen);
+    try {
+      const chosen = await saveDialog({
+        title: 'Save the PDF',
+        defaultPath: 'notes.pdf',
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      });
+      if (typeof chosen === 'string') setPdfPath(chosen);
+    } catch (failure) {
+      setError(message(failure));
+    }
   }, []);
 
   if (!open) return null;
@@ -324,7 +336,7 @@ export function ExportFormatsPanel({
           <button
             type="button"
             onClick={() => void exportObsidian()}
-            disabled={busy}
+            disabled={busy || (pageRangeText.trim() !== '' && options.pageRange === null)}
             className="flex w-full items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm text-accent-foreground transition-opacity disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
@@ -364,7 +376,7 @@ export function ExportFormatsPanel({
           <button
             type="button"
             onClick={() => void exportEnex()}
-            disabled={busy}
+            disabled={busy || (pageRangeText.trim() !== '' && options.pageRange === null)}
             className="flex w-full items-center justify-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm text-accent-foreground transition-opacity disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />

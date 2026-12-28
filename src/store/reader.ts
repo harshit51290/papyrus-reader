@@ -335,14 +335,11 @@ export const useReader = create<ReaderState>((set, get) => ({
     }),
 
   setPage: (page) => {
-    const { pageCount } = get();
-    // Clamp rather than reject: page-jump inputs and TOC links routinely
-    // overshoot, and a no-op scroll is better than an out-of-range render.
-    // `pageCount` comes from the PDF itself, so a 0 (not yet loaded) still
-    // yields a valid page 1 rather than NaN.
+    const { page: current, pageCount } = get();
     const max = Math.max(1, pageCount || 1);
     const target = Number.isFinite(page) ? Math.round(page) : 1;
-    set({ page: Math.min(Math.max(1, target), max) });
+    const clamped = Math.min(Math.max(1, target), max);
+    if (clamped !== current) set({ page: clamped });
   },
 
   nextPage: () => {
@@ -355,21 +352,21 @@ export const useReader = create<ReaderState>((set, get) => ({
     if (page > 1) setPage(page - 1);
   },
 
-  setZoom: (zoom) => set({ zoom: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom)) }),
+  setZoom: (zoom) => {
+    if (!Number.isFinite(zoom)) return;
+    set({ zoom: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom)) });
+  },
 
   zoomIn: () => {
-    // Step by 25%, matching the toolbar buttons. Stepping also leaves any fit
-    // mode: arming "fit width" and then pressing zoom would otherwise snap
-    // straight back to the fit scale.
     const { zoom } = get();
-    set({ fitMode: 'none' });
-    get().setZoom(zoom < 0 ? 1 : zoom + 0.25);
+    const next = zoom < 0 ? 1 : zoom + 0.25;
+    set({ fitMode: 'none', zoom: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next)) });
   },
 
   zoomOut: () => {
     const { zoom } = get();
-    set({ fitMode: 'none' });
-    get().setZoom(zoom < 0 ? 1 : zoom - 0.25);
+    const next = zoom < 0 ? 1 : zoom - 0.25;
+    set({ fitMode: 'none', zoom: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next)) });
   },
 
   setStrategy: (kind) =>
@@ -379,15 +376,11 @@ export const useReader = create<ReaderState>((set, get) => ({
           return { layout: { kind } };
         case 'overview': {
           const cameFrom = readingStrategy(s.layout);
-          // Already in the overview: keep where the reader came from rather than
-          // overwriting it with a strategy that does not exist.
           return cameFrom
             ? { layout: overviewLayout(), returnStrategy: cameFrom }
             : { layout: overviewLayout() };
         }
         case 'page':
-          // Back to pages means back to the layout the reader chose, not to a
-          // blank single page they never asked for.
           return { layout: pageLayout(s.pagePrefs.spread, s.pagePrefs.rtl) };
         default: {
           const _exhaustive: never = kind;
@@ -398,10 +391,17 @@ export const useReader = create<ReaderState>((set, get) => ({
 
   leaveOverview: () => get().setStrategy(get().returnStrategy),
 
-  openPageFromOverview: (page) => {
-    get().setPage(page);
-    get().leaveOverview();
-  },
+  openPageFromOverview: (page) =>
+    set((s) => {
+      const max = Math.max(1, s.pageCount || 1);
+      const target = Number.isFinite(page) ? Math.round(page) : 1;
+      const clamped = Math.min(Math.max(1, target), max);
+      const layout =
+        s.returnStrategy === 'continuous'
+          ? { kind: 'continuous' as const }
+          : pageLayout(s.pagePrefs.spread, s.pagePrefs.rtl);
+      return { page: clamped, layout };
+    }),
 
   setSpread: (spread) =>
     set((s) => {

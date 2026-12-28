@@ -33,11 +33,12 @@ test.describe('application shell', () => {
     );
   });
 
-  test('disables import without a desktop bridge', async ({ page }) => {
+  test('supports local PDF import without a desktop bridge', async ({ page }) => {
     await page.goto('/');
 
-    // The file dialog needs Tauri, so the button must be inert in a browser.
-    await expect(page.getByLabel('Import a PDF')).toBeDisabled();
+    const importBtn = page.getByLabel('Import a PDF');
+    await expect(importBtn).toBeEnabled();
+    await expect(importBtn).toHaveAttribute('title', 'Open a PDF from your device');
   });
 
   test('applies the default theme to the document', async ({ page }) => {

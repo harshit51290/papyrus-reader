@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ListTree } from 'lucide-react';
+import { ListTree, X } from 'lucide-react';
 import type { OutlineEntry } from '@/lib/api';
 import { activeOutlineIndex, indentFor, MAX_INDENT_LEVEL } from '@/lib/outline';
 
@@ -9,21 +9,14 @@ export interface OutlinePanelProps {
   page: number;
   /** Called with the target page when an entry is chosen. */
   onNavigate: (page: number) => void;
+  /** Called when the reader closes the outline panel. */
+  onClose?: () => void;
 }
 
-/**
- * Document outline (feature 85), with click-to-navigate (86) and a highlight
- * tracking the current page (87).
- *
- * Renders nothing when the document has no outline — many PDFs, especially
- * scanned ones, simply do not have one.
- */
-export function OutlinePanel({ entries, page, onNavigate }: OutlinePanelProps) {
+export function OutlinePanel({ entries, page, onNavigate, onClose }: OutlinePanelProps) {
   const activeIndex = activeOutlineIndex(entries, page);
   const activeRef = useRef<HTMLButtonElement>(null);
 
-  // Keep the current section in view while paging through the document,
-  // without stealing focus from the reader.
   useEffect(() => {
     if (activeIndex < 0) return;
     activeRef.current?.scrollIntoView({ block: 'nearest' });
@@ -40,6 +33,16 @@ export function OutlinePanel({ entries, page, onNavigate }: OutlinePanelProps) {
         <ListTree className="h-4 w-4 text-muted-foreground" aria-hidden />
         <h2 className="text-sm font-medium">Contents</h2>
         <span className="ml-auto text-xs tabular-nums text-muted-foreground">{entries.length}</span>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close outline panel"
+            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        )}
       </div>
 
       <ol className="scrollbar-slim flex-1 overflow-y-auto py-1">

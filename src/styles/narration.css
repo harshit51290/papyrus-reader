@@ -59,7 +59,8 @@
 }
 
 .pdf-page-invert .textLayer span.narration-dimmed {
-  background-color: rgb(0 0 0 / 0.82);
+  /* Parent .pdf-page-invert runs filter: invert(1) after children paint, so white becomes dark. */
+  background-color: rgb(255 255 255 / 0.82);
 }
 
 .pdf-page-sepia .textLayer span.narration-dimmed {

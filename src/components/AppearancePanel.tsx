@@ -46,7 +46,7 @@ function ThemeSection() {
 
   return (
     <Section title="Theme">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2">
         {themes.map((candidate) => (
           <button
             key={candidate.name}
@@ -54,7 +54,7 @@ function ThemeSection() {
             onClick={() => setTheme(candidate.name)}
             aria-pressed={theme === candidate.name}
             className={[
-              'group flex flex-col gap-2 rounded-lg border p-3 text-left transition-colors',
+              'group flex flex-col gap-2 rounded-lg border p-2.5 text-left transition-colors',
               theme === candidate.name
                 ? 'border-accent ring-1 ring-accent'
                 : 'border-border hover:border-muted-foreground/40',
@@ -62,8 +62,8 @@ function ThemeSection() {
           >
             <ThemeSwatch tokens={candidate.tokens} />
             <span className="flex items-center justify-between gap-1 text-xs font-medium">
-              {candidate.label}
-              {candidate.name === theme && <span className="text-accent">On</span>}
+              <span className="truncate">{candidate.label}</span>
+              {candidate.name === theme && <span className="shrink-0 text-accent">On</span>}
             </span>
           </button>
         ))}
@@ -90,7 +90,7 @@ function ThemeSection() {
 
       {building ? (
         <div className="space-y-4 rounded-lg border border-border p-4">
-          <ThemeBuilder onSaved={() => setBuilding(false)} />
+          <ThemeBuilder onSaved={() => setBuilding(false)} onCancel={() => setBuilding(false)} />
         </div>
       ) : (
         <button

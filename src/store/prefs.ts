@@ -173,10 +173,22 @@ interface PrefsState {
   /**
    * Whether the document-analysis panel is open.
    *
-   * A view preference like nnotationsOpen, so it persists. No version
+   * A view preference like annotationsOpen, so it persists. No version
    * bump: an absent key falls back to the default, which is exactly what a
    * new preference wants.
    */
+  /** Whether the desktop library sidebar is expanded. */
+  sidebarOpen: boolean;
+
+  /** Whether the bottom audio narration dock is visible. */
+  audioDockOpen: boolean;
+
+  /** Whether the reading modes strip below the scrubber is visible. */
+  readingModesOpen: boolean;
+
+  /** Whether the document outline panel is open (when the document has an outline). */
+  outlineOpen: boolean;
+
   analysisPanelOpen: boolean;
 
   /**
@@ -322,6 +334,11 @@ interface PrefsState {
    * stray pinch to move it.
    */
   zoomLocked: boolean;
+  setSidebarOpen: (open: boolean) => void;
+  toggleSidebar: () => void;
+  setAudioDockOpen: (open: boolean) => void;
+  setReadingModesOpen: (open: boolean) => void;
+  setOutlineOpen: (open: boolean) => void;
   setStatusBarOpen: (open: boolean) => void;
   setClockInStatusBar: (on: boolean) => void;
   setBatteryInStatusBar: (on: boolean) => void;
@@ -367,6 +384,12 @@ export const FONT_SIZE_MAX = 72;
 export const THUMBNAIL_WIDTH_MIN = 96;
 export const THUMBNAIL_WIDTH_MAX = 320;
 
+const clampNum = (value: number, min: number, max: number, fallback: number, round = false) => {
+  if (!Number.isFinite(value)) return fallback;
+  const v = round ? Math.round(value) : value;
+  return Math.min(max, Math.max(min, v));
+};
+
 export const usePrefs = create<PrefsState>()(
   persist(
     (set, get) => ({
@@ -385,8 +408,6 @@ export const usePrefs = create<PrefsState>()(
             durationMs: clampTransitionDuration(transition.durationMs),
           },
         }),
-      // Clamped on the way in: persisted state is not type-checked, and a
-      // line height of 99 would otherwise reach the stylesheet.
       setTypography: (typography) => set({ typography: clampTypography(typography) }),
       setPointerTool: (pointerTool) => set({ pointerTool }),
       setRenderQuality: (renderQuality) => set({ renderQuality }),
@@ -395,11 +416,15 @@ export const usePrefs = create<PrefsState>()(
       setWindowMode: (windowMode) => set({ windowMode }),
       density: 'comfortable',
       sidebarWidth: 280,
+      sidebarOpen: true,
+      audioDockOpen: true,
+      readingModesOpen: true,
+      outlineOpen: true,
       contextPanelOpen: false,
       reducedMotion: false,
       readingFontSize: 18,
-      thumbnailsOpen: true,
-      thumbnailWidth: 184,
+      thumbnailsOpen: false,
+      thumbnailWidth: 164,
       pageTint: 'auto',
       annotationsOpen: false,
       bookmarksOpen: false,
@@ -428,6 +453,11 @@ export const usePrefs = create<PrefsState>()(
       chromeMode: 'normal',
       zoomLocked: false,
 
+      setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+      toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
+      setAudioDockOpen: (audioDockOpen) => set({ audioDockOpen }),
+      setReadingModesOpen: (readingModesOpen) => set({ readingModesOpen }),
+      setOutlineOpen: (outlineOpen) => set({ outlineOpen }),
       setStatusBarOpen: (statusBarOpen) => set({ statusBarOpen }),
       setClockInStatusBar: (clockInStatusBar) => set({ clockInStatusBar }),
       setBatteryInStatusBar: (batteryInStatusBar) => set({ batteryInStatusBar }),
@@ -436,25 +466,23 @@ export const usePrefs = create<PrefsState>()(
       setZoomLocked: (zoomLocked) => set({ zoomLocked }),
       setDensity: (density) => set({ density }),
       setSidebarWidth: (width) =>
-        set({ sidebarWidth: Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, width)) }),
+        set({ sidebarWidth: clampNum(width, SIDEBAR_MIN, SIDEBAR_MAX, get().sidebarWidth) }),
       setContextPanelOpen: (contextPanelOpen) => set({ contextPanelOpen }),
       setReducedMotion: (reducedMotion) => set({ reducedMotion }),
       setReadingFontSize: (size) =>
-        set({ readingFontSize: Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, size)) }),
+        set({ readingFontSize: clampNum(size, FONT_SIZE_MIN, FONT_SIZE_MAX, get().readingFontSize) }),
       setThumbnailsOpen: (thumbnailsOpen) => set({ thumbnailsOpen }),
       toggleThumbnails: () => set({ thumbnailsOpen: !get().thumbnailsOpen }),
       setThumbnailWidth: (thumbnailWidth) =>
         set({
-          thumbnailWidth: Math.min(
+          thumbnailWidth: clampNum(
+            thumbnailWidth,
+            THUMBNAIL_WIDTH_MIN,
             THUMBNAIL_WIDTH_MAX,
-            Math.max(THUMBNAIL_WIDTH_MIN, thumbnailWidth),
+            get().thumbnailWidth,
           ),
         }),
-
-      // Normalised on the way in: persisted state is not type-checked, and an
-      // unknown value must not reach `TINT_CLASS[tint]` and render undefined.
       setPageTint: (pageTint) => set({ pageTint: normalizeTint(pageTint) }),
-
       setAnnotationsOpen: (annotationsOpen) => set({ annotationsOpen }),
       setBookmarksOpen: (bookmarksOpen) => set({ bookmarksOpen }),
       setMinimapOpen: (minimapOpen) => set({ minimapOpen }),
@@ -469,22 +497,60 @@ export const usePrefs = create<PrefsState>()(
       setPropertiesOpen: (propertiesOpen) => set({ propertiesOpen }),
       setSearchPanelOpen: (searchPanelOpen) => set({ searchPanelOpen }),
       setExportPanelOpen: (exportPanelOpen) => set({ exportPanelOpen }),
-
       setBionicReading: (bionicReading) => set({ bionicReading }),
-      // Clamped on the way in, because persisted state is not type-checked and
-      // an intensity of 4 would otherwise reach the renderer.
       setBionicIntensity: (bionicIntensity) =>
-        set({ bionicIntensity: Math.min(1, Math.max(0, bionicIntensity)) }),
+        set({ bionicIntensity: clampNum(bionicIntensity, 0, 1, get().bionicIntensity) }),
       setFocusMode: (focusMode) => set({ focusMode }),
-      setRsvpWpm: (rsvpWpm) => set({ rsvpWpm: Math.min(1200, Math.max(60, Math.round(rsvpWpm))) }),
+      setRsvpWpm: (rsvpWpm) => set({ rsvpWpm: clampNum(rsvpWpm, 60, 1200, get().rsvpWpm, true) }),
       setRsvpChunkSize: (rsvpChunkSize) =>
-        set({ rsvpChunkSize: Math.min(3, Math.max(1, Math.round(rsvpChunkSize))) }),
+        set({ rsvpChunkSize: clampNum(rsvpChunkSize, 1, 3, get().rsvpChunkSize, true) }),
       setReadingSpeed: (readingSpeedWpm) =>
-        set({ readingSpeedWpm: Math.min(1200, Math.max(60, Math.round(readingSpeedWpm))) }),
+        set({ readingSpeedWpm: clampNum(readingSpeedWpm, 60, 1200, get().readingSpeedWpm, true) }),
     }),
     {
       name: 'papyrus.prefs',
       version: 1,
+      partialize: (state) => {
+        const rest: Partial<PrefsState> = { ...state };
+        // Fullscreen narration overlay is transient; never reopen straight into it.
+        delete rest.narrationOverlayOpen;
+        return rest;
+      },
+      merge: (persisted, current) => {
+        if (!persisted || typeof persisted !== 'object') return current;
+        const p = persisted as Partial<PrefsState>;
+        return {
+          ...current,
+          ...p,
+          narrationOverlayOpen: false,
+          sidebarWidth: clampNum(Number(p.sidebarWidth), SIDEBAR_MIN, SIDEBAR_MAX, current.sidebarWidth),
+          thumbnailWidth: clampNum(
+            Number(p.thumbnailWidth),
+            THUMBNAIL_WIDTH_MIN,
+            THUMBNAIL_WIDTH_MAX,
+            current.thumbnailWidth,
+          ),
+          readingFontSize: clampNum(
+            Number(p.readingFontSize),
+            FONT_SIZE_MIN,
+            FONT_SIZE_MAX,
+            current.readingFontSize,
+          ),
+          bionicIntensity: clampNum(Number(p.bionicIntensity), 0, 1, current.bionicIntensity),
+          rsvpWpm: clampNum(Number(p.rsvpWpm), 60, 1200, current.rsvpWpm, true),
+          rsvpChunkSize: clampNum(Number(p.rsvpChunkSize), 1, 3, current.rsvpChunkSize, true),
+          readingSpeedWpm: clampNum(Number(p.readingSpeedWpm), 60, 1200, current.readingSpeedWpm, true),
+          pageTint: p.pageTint !== undefined ? normalizeTint(p.pageTint) : current.pageTint,
+          typography: p.typography ? clampTypography(p.typography) : current.typography,
+          transition: p.transition
+            ? {
+                ...current.transition,
+                ...p.transition,
+                durationMs: clampTransitionDuration(p.transition.durationMs),
+              }
+            : current.transition,
+        };
+      },
     },
   ),
 );

@@ -20,6 +20,7 @@
  * every other command in the app.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { invoke } from '@tauri-apps/api/core';
 import type { PapyrusUri } from '@/lib/uri';
 
@@ -126,9 +127,6 @@ export type ResolvedUri = PapyrusUri;
  * two-line predicate. Both copies carry this note; if one changes, change
  * both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /** The refusal a browser build gives, naming the command that was asked for. */
 function browserRefusal(command: string): Promise<never> {

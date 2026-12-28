@@ -195,6 +195,7 @@ export function StudyDashboard() {
                 cy="36"
                 r={RING_RADIUS}
                 fill="none"
+                stroke="currentColor"
                 strokeWidth="8"
                 className="text-muted"
               />
@@ -204,6 +205,7 @@ export function StudyDashboard() {
                   cy="36"
                   r={RING_RADIUS}
                   fill="none"
+                  stroke="currentColor"
                   strokeWidth="8"
                   strokeLinecap="round"
                   className="text-accent motion-safe:transition-all motion-safe:duration-500"
@@ -276,17 +278,17 @@ export function StudyDashboard() {
         <p className="text-xs text-muted-foreground">
           Reviews per day over the last {HEATMAP_WEEKS} weeks
         </p>
-        <div role="group" aria-label="Review heatmap" className="mt-2 flex gap-3 overflow-x-auto">
-          <div className="flex flex-col justify-between pt-4 text-[10px] text-muted-foreground">
+        <div role="group" aria-label="Review heatmap" className="mt-2 flex gap-2 overflow-x-auto">
+          <div className="flex flex-col gap-1 text-[10px] text-muted-foreground">
             {WEEKDAYS.map((day) => (
               <span key={day} className="h-3 leading-3">
                 {day}
               </span>
             ))}
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex gap-1">
             {Array.from({ length: HEATMAP_WEEKS }, (_, week) => (
-              <div key={week} className="flex gap-1">
+              <div key={week} className="flex flex-col gap-1">
                 {grid
                   .filter((cell) => cell.week === week)
                   .map((cell) => {

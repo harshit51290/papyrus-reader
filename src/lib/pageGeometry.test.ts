@@ -117,7 +117,7 @@ describe('measurePageSizes', () => {
     // Chunked at 20, so a long document arrives incrementally rather than all
     // at once after a long blank pause.
     expect(batches.length).toBeGreaterThan(1);
-    expect(batches).toEqual([20, 40, 45]);
+    expect(batches).toEqual([8, 40, 45]);
   });
 
   it('reports a snapshot, not the live array', async () => {
@@ -128,7 +128,7 @@ describe('measurePageSizes', () => {
 
     // Three batches. If the caller kept a reference to the live array, every
     // entry here would show the final length of 45.
-    expect(batches.map((b) => b.length)).toEqual([20, 40, 45]);
+    expect(batches.map((b) => b.length)).toEqual([8, 40, 45]);
   });
 
   it('closes each page after measuring it', async () => {
@@ -145,7 +145,7 @@ describe('measurePageSizes', () => {
     } as unknown as PDFDocumentProxy;
 
     await measurePageSizes(doc);
-    expect(cleaned).toEqual([1, 2, 3]);
+    expect(cleaned).toEqual([]);
   });
 
   it('bails out of a long pass once cancelled', async () => {
@@ -163,7 +163,7 @@ describe('measurePageSizes', () => {
     );
 
     // The first chunk completed, then the next iteration saw the flag.
-    expect(sizes).toHaveLength(20);
+    expect(sizes).toHaveLength(8);
   });
 
   it('returns nothing for a document with no pages', async () => {

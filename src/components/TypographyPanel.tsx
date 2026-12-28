@@ -59,6 +59,8 @@ export interface TypographyPanelProps {
   readonly pointerTool: PointerTool;
   /** Called when the reader picks another tool. */
   readonly onPointerToolChange: (tool: PointerTool) => void;
+  /** Called when the reader closes the panel. */
+  readonly onClose?: () => void;
 }
 
 export function TypographyPanel({
@@ -66,14 +68,27 @@ export function TypographyPanel({
   onTypographyChange,
   pointerTool,
   onPointerToolChange,
+  onClose,
 }: TypographyPanelProps) {
   const fontGroupId = useId();
   const toolGroupId = useId();
 
   return (
-    <div className="space-y-4" aria-label="Reading typography">
+    <div className="space-y-4" role="region" aria-label="Reading typography">
       <section>
-        <h3 className="mb-1 text-xs font-medium text-muted-foreground">Typography</h3>
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <h3 className="text-xs font-medium text-muted-foreground">Typography</h3>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close typography panel"
+              className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              ×
+            </button>
+          )}
+        </div>
 
         <p className="text-xs text-muted-foreground">
           These change the text layer — the selectable text over the page — not the painted page.
@@ -140,20 +155,21 @@ export function TypographyPanel({
           onChange={(wordSpacing) => onTypographyChange({ ...typography, wordSpacing })}
         />
 
-        <Slider
-          label="Paragraph spacing"
-          value={typography.paragraphSpacing}
-          min={PARAGRAPH_SPACING_MIN}
-          max={PARAGRAPH_SPACING_MAX}
-          step={0.05}
-          format={(value) => `${value.toFixed(2)} em`}
-          onChange={(paragraphSpacing) => onTypographyChange({ ...typography, paragraphSpacing })}
-        />
-
-        <p className="pb-1 text-xs text-muted-foreground">
-          Paragraph spacing needs a reader that re-flows the text. A PDF’s lines are placed by the
-          document, so this has no effect on a PDF yet.
-        </p>
+        <div className="opacity-60">
+          <Slider
+            label="Paragraph spacing (reflow mode only)"
+            value={typography.paragraphSpacing}
+            min={PARAGRAPH_SPACING_MIN}
+            max={PARAGRAPH_SPACING_MAX}
+            step={0.05}
+            format={(value) => `${value.toFixed(2)} em`}
+            onChange={(paragraphSpacing) => onTypographyChange({ ...typography, paragraphSpacing })}
+          />
+          <p className="pb-1 text-xs text-muted-foreground">
+            Paragraph spacing needs a reader that re-flows the text; fixed-layout PDF lines cannot
+            move.
+          </p>
+        </div>
 
         <Slider
           label="Dim the area around the page"
@@ -167,9 +183,11 @@ export function TypographyPanel({
       </section>
 
       <section className="border-t border-border pt-3">
-        <h3 className="mb-1 text-xs font-medium text-muted-foreground">Pointer</h3>
+        <h3 id={toolGroupId} className="mb-1 text-xs font-medium text-muted-foreground">
+          Pointer
+        </h3>
 
-        <div role="radiogroup" aria-labelledby={toolGroupId} className="flex gap-1.5">
+        <div role="radiogroup" aria-labelledby={toolGroupId} className="flex flex-wrap gap-1.5">
           {POINTER_TOOLS.map((tool) => (
             <button
               key={tool}

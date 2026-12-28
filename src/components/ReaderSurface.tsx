@@ -31,6 +31,7 @@ import {
   RotateCcw,
   RotateCw,
   ScanSearch,
+  Sparkles,
   Square,
   Type,
   Undo2,
@@ -134,6 +135,7 @@ import {
   sessionHistory,
 } from '@/lib/api';
 import type { CharSpan } from '@/lib/narration';
+import { isTauri } from '@/lib/tauriEnv';
 
 /** Toolbar over the rendered page: search, page navigation, zoom. */
 export function ReaderSurface() {
@@ -179,6 +181,11 @@ export function ReaderSurface() {
     thumbnailsOpen,
     thumbnailWidth,
     minimapOpen,
+    setMinimapOpen,
+    outlineOpen,
+    setOutlineOpen,
+    readingModesOpen,
+    setReadingModesOpen,
     toggleThumbnails,
     setThumbnailWidth,
     pageTint,
@@ -216,6 +223,7 @@ export function ReaderSurface() {
     chromeMode,
     setChromeMode,
     statusBarOpen,
+    setStatusBarOpen,
     clockInStatusBar,
     batteryInStatusBar,
     analysisPanelOpen,
@@ -384,7 +392,11 @@ export function ReaderSurface() {
   // a wide window.
   const layoutMode = useLayoutMode();
   const showOutline =
-    outline.length > 0 && sidebarWidth < 420 && layoutMode === 'wide' && !anotherToolPanelOpen;
+    outlineOpen &&
+    outline.length > 0 &&
+    sidebarWidth < 420 &&
+    layoutMode === 'wide' &&
+    !anotherToolPanelOpen;
 
   // PDF.js hands back the text of every page it rendered; push it straight to
   // the Rust index so search works without a second parse in Rust.
@@ -446,39 +458,41 @@ export function ReaderSurface() {
    */
   const progress = readingProgress(page, pageCount);
 
-  /** The whole document's words, for the speed reader's deck. */
-  const rsvpWords = useMemo(
-    () => wordRuns(stats.pages.map((p) => p.text).join('\n\n')).map((run) => run.text),
-    [stats],
-  );
+  const rsvpOpen = useReader((s) => s.rsvpOpen);
+  const rsvpWords = useMemo(() => {
+    if (!rsvpOpen) return [];
+    return wordRuns(stats.pages.map((p) => p.text).join('\n\n')).map((run) => run.text);
+  }, [rsvpOpen, stats]);
 
-  /**
-   * Opens a narration session for the open document, once (features 277, 305).
-   *
-   * The dock's play button calls straight into the backend, so something has to
-   * have opened the session first. Keyed on the document rather than the page,
-   * because re-opening on a page turn would restart the narration the reader is
-   * halfway through.
-   */
   const openedFor = useRef<string | null>(null);
-  const narration = useNarration();
+  const narrationStatus = useNarration((state) => state.status);
+  const openNarration = useNarration((state) => state.open);
+  const playNarration = useNarration((state) => state.play);
+  const supplyNarration = useNarration((state) => state.supply);
+  const wantedNarrationPages = useNarration((state) => state.wantedPages);
 
-  /**
-   * The map of the page on screen.
-   *
-   * The text layer builds it, from the same items the layer renders, so the
-   * character ranges the narration reports and the spans on the page cannot
-   * disagree. The surface holds it so it can turn the narration's status into
-   * the runs to paint.
-   *
-   * Only the page on screen is kept: a 583-page book would otherwise
-   * accumulate 583 maps, and the reader is only ever looking at one of them.
-   */
-  const [pageMap, setPageMap] = useState<TextMap>({ kind: 'empty' });
+  const [pageMaps, setPageMaps] = useState<Map<number, TextMap>>(() => new Map());
+  useEffect(() => {
+    setPageMaps(new Map());
+  }, [document?.id]);
 
-  const handleTextMap = useCallback((map: TextMap) => {
-    setPageMap((current) => (current.kind === 'empty' ? map : current));
+  const handleTextMap = useCallback((p: number, map: TextMap) => {
+    setPageMaps((current) => {
+      if (current.get(p) === map) return current;
+      const next = new Map(current);
+      next.set(p, map);
+      return next;
+    });
   }, []);
+
+  const handleLoaded = useCallback((count: number) => {
+    useReader.setState({ pageCount: count });
+  }, []);
+
+  const pageMap: TextMap = useMemo(
+    () => pageMaps.get(page) ?? { kind: 'empty' },
+    [pageMaps, page],
+  );
 
   /**
    * The sentence being read, as the runs to paint (feature 296).
@@ -488,8 +502,8 @@ export function ReaderSurface() {
    * is on page 12 and this is page 11.
    */
   const highlight = useMemo(
-    () => markedItemsForNarration(pageMap, narration.status, page),
-    [pageMap, narration.status, page],
+    () => markedItemsForNarration(pageMap, narrationStatus, page),
+    [pageMap, narrationStatus, page],
   );
 
   /**
@@ -499,8 +513,8 @@ export function ReaderSurface() {
    * answer: the sentence is known, the word inside it is not.
    */
   const wordHighlight = useMemo(
-    () => wordMarkForNarration(pageMap, narration.status, page),
-    [pageMap, narration.status, page],
+    () => wordMarkForNarration(pageMap, narrationStatus, page),
+    [pageMap, narrationStatus, page],
   );
 
   /**
@@ -511,10 +525,10 @@ export function ReaderSurface() {
    */
   const focusParagraph = useMemo(() => {
     if (!focusMode) return null;
-    const span = narration.status?.span;
+    const span = narrationStatus?.span;
     if (!span || span.end <= span.start) return null;
     return span;
-  }, [focusMode, narration.status]);
+  }, [focusMode, narrationStatus]);
 
   /**
    * The marks, keyed by page, for the viewer.
@@ -542,20 +556,21 @@ export function ReaderSurface() {
   }, [focusParagraph, page]);
 
   // Feature 271: the narration opens on the page the reader is on, so pressing
-  // play reads the page in front of them.
+  // play reads the page in front of them. Skipped outside Tauri where no Rust
+  // TTS backend is available.
   useEffect(() => {
     if (!document) {
       openedFor.current = null;
       return;
     }
-    if (openedFor.current === document.id) return;
+    if (!isTauri() || openedFor.current === document.id) return;
     const text = pageText.get(page);
     // Nothing to read yet — the extraction has not landed, or the reader is on
     // a page with no text layer. The next page turn will try again.
     if (text === undefined) return;
     openedFor.current = document.id;
-    void narration.open(document.id, text);
-  }, [document, page, pageText, narration]);
+    void openNarration(document.id, text);
+  }, [document, page, pageText, openNarration]);
 
   /**
    * Hands the backend the pages it says it is short of (feature 278).
@@ -568,13 +583,12 @@ export function ReaderSurface() {
   const windowPages = useNarration((state) => state.status.window_pages);
 
   useEffect(() => {
-    if (!document || openedFor.current !== document.id) return;
-    const wanted = narration
-      .wantedPages()
+    if (!isTauri() || !document || openedFor.current !== document.id) return;
+    const wanted = wantedNarrationPages()
       .map((n) => ({ page: n, text: pageText.get(n) }))
       .filter((entry): entry is NarrationPage => entry.text !== undefined);
-    if (wanted.length > 0) void narration.supply(document.id, wanted);
-  }, [document, windowPages, pageText, narration]);
+    if (wanted.length > 0) void supplyNarration(document.id, wanted);
+  }, [document, windowPages, pageText, wantedNarrationPages, supplyNarration]);
 
   // Query the Rust index. Debounced so each keystroke does not hit SQLite.
   useEffect(() => {
@@ -625,8 +639,9 @@ export function ReaderSurface() {
       }
 
       const target = e.target as HTMLElement | null;
-      // Never steal keys from a field the user is typing in.
-      if (target && /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) {
+        return;
+      }
 
       const shift = e.shiftKey;
 
@@ -643,21 +658,16 @@ export function ReaderSurface() {
         e.preventDefault();
         jumpSection(-1);
       } else if (e.key === '+' || e.key === '=') {
+        if (!e.ctrlKey && !e.metaKey) e.preventDefault();
         zoomIn();
       } else if (e.key === '-') {
+        if (!e.ctrlKey && !e.metaKey) e.preventDefault();
         zoomOut();
       } else if (e.key === '[') {
-        // Brackets, because they sit either side of a slash on a QWERTY layout
-        // and every other reader uses them for rotation.
         rotateCcw();
       } else if (e.key === ']') {
         rotateCw();
       } else if (e.key === '\\') {
-        // Features 6, 7, 9 and 84: backslash flips between one page and a spread
-        // of two, which is the fastest way to compare a layout choice against the
-        // same page, and it is the way *out* of the overview. A switch on the
-        // strategy, because that is the only question left: what is on screen
-        // decides what the shortcut does.
         switch (layout.kind) {
           case 'continuous':
             setStrategy('page');
@@ -666,10 +676,6 @@ export function ReaderSurface() {
             setSpread(!layout.spread);
             break;
           case 'overview':
-            // Leave for whatever the reader was reading. The chord is a way out
-            // of the grid, not a way in: entering it deliberately (from the
-            // toolbar, or the palette) is what keeps a reader who is turning
-            // pages from being teleported into it by a stray backslash.
             leaveOverview();
             break;
           default: {
@@ -678,15 +684,15 @@ export function ReaderSurface() {
           }
         }
       } else if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A')) {
-        // Feature 54: everything on *this* page, not everything on screen.
-        // The text layer is the only honest source for "the page's text".
         e.preventDefault();
         selectAllTextOnPage(surfaceRef.current, page);
       } else if (e.key === 'Escape') {
-        // Escape backs out one level, and the top level is still the document.
-        // Closing a book by accident because the reader wanted out of a grid is
-        // the kind of trap this is meant to avoid.
-        if (layout.kind === 'overview') leaveOverview();
+        if (searchPanelOpen) setSearchPanelOpen(false);
+        else if (typographyPanelOpen) setTypographyPanelOpen(false);
+        else if (annotationsOpen) setAnnotationsOpen(false);
+        else if (bookmarksOpen) setBookmarksOpen(false);
+        else if (propertiesOpen) setPropertiesOpen(false);
+        else if (layout.kind === 'overview') leaveOverview();
         else close();
       } else if (e.key === 'Home') {
         // Feature 79: jump to the top of the document.
@@ -717,9 +723,17 @@ export function ReaderSurface() {
     close,
     pageCount,
     setPage,
-    // Feature 54 uses the current page; 69 opens the panel.
     page,
+    searchPanelOpen,
+    typographyPanelOpen,
+    annotationsOpen,
+    bookmarksOpen,
+    propertiesOpen,
     setSearchPanelOpen,
+    setTypographyPanelOpen,
+    setAnnotationsOpen,
+    setBookmarksOpen,
+    setPropertiesOpen,
   ]);
 
   const trail = outlineTrail(outline, page);
@@ -986,9 +1000,9 @@ export function ReaderSurface() {
   const handleListen = useCallback(
     (text: string) => {
       if (!document) return;
-      void narration.open(document.id, text).then(() => narration.play(document.id));
+      void openNarration(document.id, text).then(() => playNarration(document.id));
     },
-    [document, narration],
+    [document, openNarration, playNarration],
   );
 
   /**
@@ -1001,8 +1015,8 @@ export function ReaderSurface() {
    *
    * The temptation is to add the reader's own rotation to it here. That is
    * wrong, and wrong invisibly: the page's published angle *already includes*
-   * the reader's rotation, so adding it again stores 180Â° for a page held at
-   * 90Â°, and every mark lands a quarter turn out — still looking exactly like a
+   * the reader's rotation, so adding it again stores 180° for a page held at
+   * 90°, and every mark lands a quarter turn out — still looking exactly like a
    * highlight, just on the wrong words.
    */
   const handleHighlight = useCallback(
@@ -1095,7 +1109,7 @@ export function ReaderSurface() {
             onClick={() => jumpSection(-1)}
             disabled={
               outline.length === 0 ||
-              nextEntryIndex(outline, activeOutlineIndex(outline, page)) === outline.length
+              previousEntryIndex(outline, activeOutlineIndex(outline, page)) === -1
             }
             label="Previous section"
             title="Previous section (Shift+PageUp)"
@@ -1131,7 +1145,7 @@ export function ReaderSurface() {
               onChange={(e) => setPage(Number(e.target.value))}
               className="w-14 rounded-md border border-border bg-surface px-1.5 py-1 text-center text-xs tabular-nums text-foreground"
             />
-            <span aria-hidden>/ {pageCount}</span>
+            <span aria-hidden className="shrink-0 whitespace-nowrap">/ {pageCount}</span>
           </label>
 
           <IconButton onClick={nextPage} disabled={page >= pageCount} label="Next page">
@@ -1207,7 +1221,7 @@ export function ReaderSurface() {
               active={fitMode === 'textColumn'}
               onClick={() => setFitMode(fitMode === 'textColumn' ? 'none' : 'textColumn')}
               label="Fit text column"
-              title="Fit the text column (17)"
+              title="Fit the text column"
             >
               <Columns3 className="h-3.5 w-3.5" aria-hidden />
             </IconToggle>
@@ -1231,7 +1245,7 @@ export function ReaderSurface() {
           </IconToggle>
           {rotation !== 0 && (
             <span className="w-7 text-center text-xs tabular-nums text-muted-foreground">
-              {rotation}Â°
+              {rotation}°
             </span>
           )}
 
@@ -1451,7 +1465,7 @@ export function ReaderSurface() {
                 : 'text-muted-foreground hover:text-foreground',
             ].join(' ')}
           >
-            <ScanSearch className="h-4 w-4" aria-hidden />
+            <Sparkles className="h-4 w-4" aria-hidden />
           </button>
 
           {/*
@@ -1541,12 +1555,43 @@ export function ReaderSurface() {
             </span>
           )}
 
-          {outline.length > 0 && !showOutline && (
-            <span className="ml-1 flex items-center gap-1 text-xs text-muted-foreground">
-              <ListTree className="h-3.5 w-3.5" aria-hidden />
-              {outline.length}
-            </span>
+          {outline.length > 0 && (
+            <IconButton
+              onClick={() => setOutlineOpen(!outlineOpen)}
+              pressed={showOutline}
+              label="Toggle table of contents"
+              title="Toggle table of contents"
+            >
+              <span className="flex items-center gap-1 text-xs">
+                <ListTree className="h-3.5 w-3.5" aria-hidden />
+                {outline.length}
+              </span>
+            </IconButton>
           )}
+          <IconButton
+            onClick={() => setMinimapOpen(!minimapOpen)}
+            pressed={minimapOpen}
+            label="Toggle scroll minimap"
+            title={minimapOpen ? 'Hide scroll minimap' : 'Show scroll minimap'}
+          >
+            <span className="text-[10px] font-medium">Map</span>
+          </IconButton>
+          <IconButton
+            onClick={() => setReadingModesOpen(!readingModesOpen)}
+            pressed={readingModesOpen}
+            label="Toggle reading modes bar"
+            title={readingModesOpen ? 'Hide reading modes bar' : 'Show reading modes bar'}
+          >
+            <span className="text-[10px] font-medium">Modes</span>
+          </IconButton>
+          <IconButton
+            onClick={() => setStatusBarOpen(!statusBarOpen)}
+            pressed={statusBarOpen}
+            label="Toggle status bar"
+            title={statusBarOpen ? 'Hide status bar' : 'Show status bar'}
+          >
+            <span className="text-[10px] font-medium">Bar</span>
+          </IconButton>
 
           {/* Feature 6 / 7 / 84: the rendering strategy. */}
           <div
@@ -1580,7 +1625,7 @@ export function ReaderSurface() {
                 layout.kind === 'overview' ? leaveOverview() : setStrategy('overview')
               }
               label="Overview grid"
-              title="Every page at once (84)"
+              title="Every page at once"
             >
               <Grid3x3 className="h-3.5 w-3.5" aria-hidden />
             </IconToggle>
@@ -1834,16 +1879,18 @@ export function ReaderSurface() {
         Stateless with respect to persistence — it takes props and calls back,
         so the persisted state stays owned by `prefs`.
       */}
-      <ReadingModesBar
-        bionic={bionicReading}
-        onBionicChange={setBionicReading}
-        bionicIntensity={bionicIntensity}
-        onBionicIntensityChange={setBionicIntensity}
-        focusMode={focusMode}
-        onFocusModeChange={setFocusMode}
-        estimate={stats.estimate}
-        onStartRsvp={() => useReader.getState().openRsvp(rsvpWords)}
-      />
+      {readingModesOpen && (
+        <ReadingModesBar
+          bionic={bionicReading}
+          onBionicChange={setBionicReading}
+          bionicIntensity={bionicIntensity}
+          onBionicIntensityChange={setBionicIntensity}
+          focusMode={focusMode}
+          onFocusModeChange={setFocusMode}
+          estimate={stats.estimate}
+          onStartRsvp={() => useReader.getState().openRsvp(rsvpWords)}
+        />
+      )}
 
       {/*
         Feature 132: the thin reading-progress bar.
@@ -2062,16 +2109,12 @@ export function ReaderSurface() {
                 highlightsByPage={marksByPage}
                 wordHighlightsByPage={wordMarksByPage}
                 focusParagraphByPage={focusParagraphsByPage}
-                onTextMap={(_page, map) => handleTextMap(map)}
+                onTextMap={handleTextMap}
                 selectedAnnotationId={selectedAnnotationId}
                 onToggleThumbnails={toggleThumbnails}
                 onThumbnailResize={setThumbnailWidth}
                 onZoomResolved={handleZoomResolved}
-                // The library row can carry a stale or zero page count. PDF.js
-                // knows the truth once the document loads, so correct the
-                // store here; next-page and the scrubber read it from there.
-                onLoaded={(count) => useReader.setState({ pageCount: count })}
-                // Feature 36: the gap between pages, from the margin choice.
+                onLoaded={handleLoaded}
                 pageGapPx={marginGapPx}
                 onTextExtracted={handleText}
                 onPageVisible={handlePageVisible}
@@ -2094,10 +2137,18 @@ export function ReaderSurface() {
               onTypographyChange={setTypography}
               pointerTool={pointerTool}
               onPointerToolChange={setPointerTool}
+              onClose={() => setTypographyPanelOpen(false)}
             />
           </aside>
         )}
-        {showOutline && <OutlinePanel entries={outline} page={page} onNavigate={setPage} />}
+        {showOutline && (
+          <OutlinePanel
+            entries={outline}
+            page={page}
+            onNavigate={setPage}
+            onClose={() => setOutlineOpen(false)}
+          />
+        )}
 
         {/* Features 480—502. Beside the reading surface, not inside it: the panel
             is about the whole document while the surface is about this page, and
@@ -2220,8 +2271,8 @@ function SearchStatus({
         {hits.length === 0
           ? 'No matches'
           : `${hits.length} ${hits.length === 1 ? 'match' : 'matches'}`}
-        {isIndexing ? ' Â· indexingâ€¦' : ''}
-        {indexedPages > 0 ? ` Â· ${indexedPages} pages indexed` : ''}
+        {isIndexing ? ' · indexing…' : ''}
+        {indexedPages > 0 ? ` · ${indexedPages} pages indexed` : ''}
       </p>
       {visible.length > 0 && (
         <ul className="mt-1 flex flex-wrap gap-1">

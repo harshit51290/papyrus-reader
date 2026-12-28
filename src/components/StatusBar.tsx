@@ -240,9 +240,15 @@ export function ChromeReveal({ mode, idleMs = 2000 }: ChromeRevealProps) {
 
     reveal();
     window.addEventListener('mousemove', reveal);
+    window.addEventListener('keydown', reveal);
+    window.addEventListener('focusin', reveal);
+    window.addEventListener('touchstart', reveal, { passive: true });
 
     return () => {
       window.removeEventListener('mousemove', reveal);
+      window.removeEventListener('keydown', reveal);
+      window.removeEventListener('focusin', reveal);
+      window.removeEventListener('touchstart', reveal);
       if (timer !== undefined) window.clearTimeout(timer);
       delete root.dataset.chromeRevealed;
     };

@@ -148,13 +148,18 @@ export function useAnnotations(documentId: string | null) {
     // The panel has a trash view (feature 497), and the trash is a *filter* over
     // one list, not a second query. Fetching the live rows only would mean the
     // trashed ones were never in the list and the trash view could never show
-    // anything Ã¢â‚¬â€ the restore button would have nothing to restore.
+    // anything — the restore button would have nothing to restore.
     listAnnotations(documentId, { include_deleted: true })
       .then((list) => {
-        if (!cancelled) setAnnotations(list);
+        if (!cancelled) {
+          setAnnotations(list);
+          setError(null);
+        }
       })
-      .catch(() => {
-        if (!cancelled) setAnnotations([]);
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -193,7 +198,7 @@ export function useAnnotations(documentId: string | null) {
     [documentId, refresh],
   );
 
-  /** Creates a mark of any type and colour (features 451Ã¢â‚¬â€œ455). */
+  /** Creates a mark of any type and colour (features 451–455). */
   const create = useCallback(
     async (
       request: HighlightRequest,
@@ -232,12 +237,12 @@ export function useAnnotations(documentId: string | null) {
    *
    * Typing in the note under a highlight schedules a write for the moment
    * the reader stops; the blur path flushes it. `updateAnnotation` is called
-   * exactly once per quiet period, with the latest text Ã¢â‚¬â€ never one call
+   * exactly once per quiet period, with the latest text — never one call
    * per keystroke, and never with a stale intermediate value.
    */
   const runContentSave = useCallback(
     (id: string, content: string) => {
-      recordCurrent(id);
+      if (mounted.current) recordCurrent(id);
       updateAnnotation(id, { content })
         .then(() => {
           if (mounted.current) refresh();
@@ -287,23 +292,23 @@ export function useAnnotations(documentId: string | null) {
     for (const saver of contentSavers.current.values()) saver.cancel();
   }, []);
 
-  // Feature 495: a pending debounced write must not outlive the document.
-  useEffect(
-    () => () => {
-      for (const saver of contentSavers.current.values()) saver.flush();
-      contentSavers.current.clear();
-    },
-    [],
-  );
+  // Feature 495: flush and reset savers when switching or leaving a document.
+  useEffect(() => {
+    const savers = contentSavers.current;
+    return () => {
+      for (const saver of savers.values()) saver.flush();
+      savers.clear();
+    };
+  }, [documentId]);
 
   /**
-   * Record a version before a recolour, too Ã¢â‚¬â€ a colour change displaces the
+   * Record a version before a recolour, too — a colour change displaces the
    * state the reader had (feature 496).
    */
   const recolor = useCallback(
     async (ids: string[], color: string) => {
       for (const id of ids) recordCurrent(id);
-      const changed = await setAnnotationColor(ids, color);
+      const changed = await setAnnotationColor(ids, normalizeHighlightColor(color));
       refresh();
       return changed;
     },
@@ -348,7 +353,7 @@ export function useAnnotations(documentId: string | null) {
    * would mean threading a rotation argument through every caller and getting
    * two different answers as soon as one of them forgot.
    *
-   * Kept out of the memo on purpose Ã¢â‚¬â€ this is a filter over a list the caller
+   * Kept out of the memo on purpose — this is a filter over a list the caller
    * already has, and memoising per page number would allocate a cache keyed on
    * every page the reader has ever visited.
    */
@@ -393,7 +398,7 @@ export function useAnnotations(documentId: string | null) {
   /**
    * Writes a recorded version back (feature 496).
    *
-   * Goes through {@link edit}, which records the state being displaced Ã¢â‚¬â€
+   * Goes through {@link edit}, which records the state being displaced —
    * so a restore is itself undoable, the way an undo stack should behave.
    */
   const restoreVersion = useCallback(

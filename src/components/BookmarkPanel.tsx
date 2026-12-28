@@ -94,9 +94,9 @@ export function BookmarkPanel({ documentId, onNavigate, page, onClose }: Bookmar
     }
   };
 
-  const createFolder = async (name: string) => {
+  const createFolder = async (name: string, color?: string) => {
     try {
-      await addFolder(name);
+      await addFolder(name, null, color);
       setNewFolder(false);
       setGroupByFolder(true);
       toast.success(`Folder “${name}” created`);
@@ -501,60 +501,69 @@ function BookmarkRow({
     }
   };
 
+  const cancelEditRef = useRef(false);
+
   return (
     <li className="group flex items-start gap-2 px-3 py-1.5 hover:bg-muted">
-      <button
-        type="button"
-        onClick={() => onNavigate(bookmark.page_number)}
-        className="min-w-0 flex-1 text-left"
-      >
-        {editing ? (
-          <input
-            ref={inputRef}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onFocus={() => setEditing(true)}
-            onBlur={() => void commit()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void commit();
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                setTitle(bookmark.title);
-                setEditing(false);
-                e.currentTarget.blur();
-              }
-            }}
-            aria-label="Bookmark title"
-            className="w-full rounded border border-border bg-background px-1 text-sm outline-none"
-          />
-        ) : (
-          <>
+      {editing ? (
+        <input
+          ref={inputRef}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={() => {
+            if (cancelEditRef.current) {
+              cancelEditRef.current = false;
+              return;
+            }
+            void commit();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
+              void commit();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              cancelEditRef.current = true;
+              setTitle(bookmark.title);
+              setEditing(false);
+            }
+          }}
+          aria-label="Bookmark title"
+          className="min-w-0 flex-1 rounded border border-border bg-background px-1.5 py-0.5 text-sm outline-none"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => onNavigate(bookmark.page_number)}
+          onDoubleClick={(e) => {
+            e.preventDefault();
+            cancelEditRef.current = false;
+            setEditing(true);
+          }}
+          className="min-w-0 flex-1 text-left"
+        >
+          <span className="flex items-center gap-1.5 text-sm">
             <span
-              onDoubleClick={() => setEditing(true)}
-              className="flex items-center gap-1.5 text-sm"
-            >
-              <span
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
-                style={{ backgroundColor: bookmark.color }}
-                aria-hidden
-              />
-              <span className="truncate">{displayTitle(bookmark)}</span>
+              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{ backgroundColor: bookmark.color }}
+              aria-hidden
+            />
+            <span className="truncate">{displayTitle(bookmark)}</span>
+          </span>
+          {bookmark.note && (
+            <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+              {bookmark.note}
             </span>
-            {bookmark.note && (
-              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                {bookmark.note}
-              </span>
-            )}
-          </>
-        )}
-      </button>
+          )}
+        </button>
+      )}
       <button
         type="button"
         onClick={() => onDelete(bookmark.id)}
         aria-label={`Delete bookmark ${displayTitle(bookmark)}`}
-        className="mt-0.5 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+        className="mt-0.5 rounded p-1 text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
       >
         <Trash2 className="h-3 w-3" aria-hidden />
       </button>
@@ -567,7 +576,7 @@ function NewFolderForm({
   onSubmit,
   onCancel,
 }: {
-  onSubmit: (name: string) => void;
+  onSubmit: (name: string, color: string) => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState('');
@@ -579,7 +588,7 @@ function NewFolderForm({
       onSubmit={(e) => {
         e.preventDefault();
         const trimmed = name.trim();
-        if (trimmed) onSubmit(trimmed);
+        if (trimmed) onSubmit(trimmed, color);
       }}
     >
       <input

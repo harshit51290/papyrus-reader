@@ -10,52 +10,39 @@
  */
 
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import type { TextContent } from 'pdfjs-dist/types/src/display/api';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { hasImageOperators, registerImageOperators } from '@/lib/pageImages';
 
 let ready: Promise<typeof import('pdfjs-dist')> | null = null;
 
-/** Loads PDF.js and configures its worker exactly once. */
+/** Loads PDF.js and configures its worker exactly once; retries after a failure. */
 export async function getPdfJs(): Promise<typeof import('pdfjs-dist')> {
   if (!ready) {
     ready = (async () => {
       const pdfjs = await import('pdfjs-dist');
       pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
-      // Page tinting needs the image-painting operator ids (see `pageImages`).
-      // Publishing them here keeps that module free of a static import, which
-      // would defeat the lazy loading above.
       registerImageOperators(pdfjs.OPS as unknown as Record<string, number>);
       return pdfjs;
-    })();
+    })().catch((err) => {
+      // Clear rejected promise so a transient failure does not poison the session.
+      ready = null;
+      throw err;
+    });
   }
   return ready;
 }
 
-/**
- * Whether a page paints raster images.
- *
- * Uses PDF.js's operator list, which is the only reliable signal: a page of
- * prose with a photograph on it has both, and only the operator list knows.
- *
- * Cached per page for the life of the document — the answer cannot change, and
- * `getOperatorList` is expensive enough on a long document to be worth keeping.
- */
 const imageCache = new WeakMap<PDFPageProxy, boolean>();
+const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContent>>();
 
-/**
- * Test-only override for the image answer.
- *
- * The E2E fixtures are text-only, so without this the branch that *skips* the
- * tint could never run in a browser test — and a guard that is never exercised
-   is decorative. Exported deliberately and obviously named so it cannot be
-   mistaken for a feature.
- */
 let imageOverride: boolean | null = null;
 
 export function setImageOverride(value: boolean | null): void {
   imageOverride = value;
 }
 
+/** Whether a page paints raster images (cached per page proxy). */
 export async function pageHasImages(page: PDFPageProxy): Promise<boolean> {
   if (imageOverride !== null) return imageOverride;
 
@@ -67,9 +54,7 @@ export async function pageHasImages(page: PDFPageProxy): Promise<boolean> {
     const list = await page.getOperatorList();
     found = hasImageOperators(list?.fnArray);
   } catch {
-    // An operator list we cannot read means we cannot promise the artwork is
-    // safe. Assuming "has images" keeps the page unfiltered, which is the
-    // outcome a reader would rather see than a silently inverted illustration.
+    // Assume images exist when operator list cannot be inspected so artwork is never inverted.
     found = true;
   }
 
@@ -77,60 +62,83 @@ export async function pageHasImages(page: PDFPageProxy): Promise<boolean> {
   return found;
 }
 
+/**
+ * Fetches and caches a page's TextContent so text extraction and PdfTextLayer
+ * do not trigger duplicate worker round-trips for the same page.
+ */
+export function getPageTextContent(page: PDFPageProxy): Promise<TextContent> {
+  const existing = textContentCache.get(page);
+  if (existing) return existing;
+  const pending = page.getTextContent().catch((err) => {
+    textContentCache.delete(page);
+    throw err;
+  });
+  textContentCache.set(page, pending);
+  return pending;
+}
+
 /** A file handed to PDF.js. */
 export interface PdfSource {
-  /**
-   * The file bytes. Treated as immutable and retained by the reader store: the
-   * document may be opened more than once (React StrictMode re-runs effects in
-   * development, and switching view mode remounts the viewer), so
-   * `openDocument` copies before PDF.js detaches anything.
-   */
   data: Uint8Array;
-  /** Byte offset of `data` within the original file, for HTTP range loading. */
   url?: string;
-  /**
-   * Set when reading a file already resident in memory. PDF.js *transfers*
-   * this buffer to its worker, which neuters the caller's copy — pass a copy
-   * if you still need the bytes afterwards.
-   */
   disableAutoFetch?: boolean;
 }
 
+export interface OpenDocumentHandle {
+  promise: Promise<PDFDocumentProxy>;
+  cancel: () => void;
+}
+
 /**
- * Opens a PDF from bytes.
- *
- * **Always hands PDF.js its own copy of the bytes.** `getDocument` *transfers*
- * the supplied ArrayBuffer to the worker, which detaches it — the caller's
- * `Uint8Array` is neutered the moment this returns. Copying is not optional
- * polish: React StrictMode runs effects twice in development, so the second run
- * would otherwise pass an already-detached buffer and fail with
- * "An ArrayBuffer is detached and could not be cloned". It also makes the
- * caller's `source` safe to reuse, which the reader store does.
+ * Opens a PDF from bytes with a cancellable loading task handle.
+ * Hands PDF.js its own copy because `getDocument` transfers and detaches `data`.
  */
+export function openDocumentTask(source: PdfSource): OpenDocumentHandle {
+  let innerCancel: (() => void) | null = null;
+  let cancelled = false;
+
+  const promise = (async () => {
+    const pdfjs = await getPdfJs();
+    if (cancelled) {
+      throw Object.assign(new Error('PDF loading cancelled'), { name: 'RenderingCancelledException' });
+    }
+    const data = source.data.slice();
+    const task = pdfjs.getDocument({
+      data,
+      url: source.url,
+      disableAutoFetch: source.disableAutoFetch ?? false,
+      disableStream: !source.url,
+      // Keep rendering robust offline when font/cmap assets are hosted beside the app if present.
+      isEvalSupported: false,
+    });
+    innerCancel = () => {
+      void task.destroy();
+    };
+    if (cancelled) {
+      void task.destroy();
+      throw Object.assign(new Error('PDF loading cancelled'), { name: 'RenderingCancelledException' });
+    }
+    return task.promise;
+  })();
+
+  return {
+    promise,
+    cancel: () => {
+      cancelled = true;
+      innerCancel?.();
+    },
+  };
+}
+
+/** Opens a PDF from bytes (convenience wrapper over {@link openDocumentTask}). */
 export async function openDocument(source: PdfSource): Promise<PDFDocumentProxy> {
-  const pdfjs = await getPdfJs();
-
-  // `.slice()` on a typed array produces a fresh ArrayBuffer, so the detached
-  // copy PDF.js keeps is one it owns and the caller's bytes stay intact.
-  const data = source.data.slice();
-
-  const task = pdfjs.getDocument({
-    data,
-    url: source.url,
-    disableAutoFetch: source.disableAutoFetch ?? false,
-    // Keep the whole document in memory rather than streaming from disk;
-    // the file was already read wholesale to hash it on import.
-    disableStream: true,
-  });
-
-  return task.promise;
+  return openDocumentTask(source).promise;
 }
 
 /** True when bytes look like a PDF, so we can reject a bad drag-and-drop early. */
 export function looksLikePdf(bytes: Uint8Array): boolean {
-  // The header may legally be preceded by junk; scan a short window.
   const limit = Math.min(bytes.length, 1024);
-  for (let i = 0; i + 4 < limit; i++) {
+  for (let i = 0; i + 4 <= limit; i++) {
     if (
       bytes[i] === 0x25 &&
       bytes[i + 1] === 0x50 &&

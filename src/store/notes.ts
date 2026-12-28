@@ -204,13 +204,14 @@ export const useNotes = create<NotesState>()((set, get) => ({
       // A reminder for a note that no longer exists is a ghost alarm (feature 533).
       const remaining = removeReminder(get().reminders, id);
       saveReminders(reminderStorage(), remaining);
+      const isLinked = (link: { source_id: string; target: { kind: string; id?: string } }) =>
+        link.source_id === id || (link.target.kind === 'note' && link.target.id === id);
       set({
         notes: get().notes.filter((note) => note.id !== id),
-        // The backlinks belonged to the note that is gone.
-        backlinks: get().backlinks.filter((link) => link.source_id !== id),
+        backlinks: get().backlinks.filter((link) => !isLinked(link)),
         graph: {
           nodes: get().graph.nodes.filter((note) => note.id !== id),
-          edges: get().graph.edges.filter((edge) => edge.source_id !== id),
+          edges: get().graph.edges.filter((edge) => !isLinked(edge)),
         },
         reminders: remaining,
       });
@@ -232,10 +233,13 @@ export const useNotes = create<NotesState>()((set, get) => ({
   },
 
   loadGraph: async () => {
+    const token = ++backlinkToken;
     try {
       const graph = await notesGraph();
+      if (token !== backlinkToken) return;
       set({ graph });
     } catch (e) {
+      if (token !== backlinkToken) return;
       set({ error: message(e) });
     }
   },
@@ -244,8 +248,6 @@ export const useNotes = create<NotesState>()((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const note = await notesDaily({ date });
-      // A daily note that already exists is not a new row; only an unknown
-      // one joins the list.
       const known = get().notes.some((candidate) => candidate.id === note.id);
       set({
         notes: known ? get().notes : [note, ...get().notes],

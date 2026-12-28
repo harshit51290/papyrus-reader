@@ -862,6 +862,20 @@ export function InsightPanel({
       <div
         role="tablist"
         aria-label="Insight sections"
+        onKeyDown={(e) => {
+          const idx = TABS.findIndex((t) => t.id === active);
+          if (idx < 0) return;
+          let next = -1;
+          if (e.key === 'ArrowRight') next = (idx + 1) % TABS.length;
+          else if (e.key === 'ArrowLeft') next = (idx - 1 + TABS.length) % TABS.length;
+          else if (e.key === 'Home') next = 0;
+          else if (e.key === 'End') next = TABS.length - 1;
+          if (next < 0) return;
+          e.preventDefault();
+          const target = TABS[next].id;
+          setActive(target);
+          document.getElementById(`insight-tab-${target}`)?.focus();
+        }}
         className="flex flex-wrap gap-1 border-b border-border px-2 py-1.5"
       >
         {TABS.map((tab) => {

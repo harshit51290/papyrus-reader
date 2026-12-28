@@ -1,60 +1,36 @@
 /*
- * UI polish from a window-size audit: panels that shrink with the window,
- * comfortable hit targets, and no accidental horizontal scrollbar in the
- * virtualised library grid. Desktop density stays useful; touch gets 44 px.
+ * UI polish: adaptive side-panel widths, crisp focus states, calm toolbars,
+ * and safe hit targets without breaking compact switches, virtualised table
+ * rows, color swatches, or inline dictionary gloss words.
  */
 
-.app-shell.layout-wide .w-96,
-.app-shell.layout-medium .w-96 {
-  width: clamp(17rem, 22vw, 24rem);
+.app-shell.layout-wide aside.w-96 {
+  width: clamp(23.75rem, 28vw, 24.5rem);
 }
 
-/* A narrower window gives the reading surface more room. */
-.app-shell.layout-medium .w-96 {
-  width: min(19rem, 30vw);
+.app-shell.layout-medium aside.w-96 {
+  width: min(22rem, 92vw);
 }
 
-.app-shell.layout-medium .w-80 {
-  width: min(18rem, 30vw);
+.app-shell.layout-medium aside.w-80 {
+  width: min(19rem, 88vw);
 }
 
-/* The library grid is virtualised with a computed width. Keep the scroll
-   container from growing a sideways scrollbar because of one rounding pixel. */
 .app-shell .scrollbar-slim.overflow-auto {
   overflow-x: hidden;
 }
 
-.app-shell button,
-.app-shell [role='button'],
-.app-shell select {
-  min-height: 40px;
-}
-
-.app-shell button:has(svg),
-.app-shell [role='button']:has(svg) {
-  min-width: 40px;
-}
-
+/* Touch hit targets on coarse pointers, excluding switches, checkboxes, radios,
+   color swatches, virtual rows, and inline dictionary words. */
 @media (any-pointer: coarse) {
-  .app-shell button,
-  .app-shell [role='button'],
-  .app-shell select,
-  .app-shell input[type='checkbox'],
-  .app-shell input[type='radio'] {
+  .app-shell header button,
+  .app-shell nav button,
+  .app-shell .mobile-library-toggle {
     min-height: 44px;
     min-width: 44px;
   }
 }
 
-/* Keyboard focus must never be invisible on a light or dark theme. */
-.app-shell :focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
-}
-
-/* The toolbar scrolls sideways on a narrow window. Its scrollbar used to be
-   a loud grey bar under the controls; hide it and let the edge fade say
-   there is more. Scrolling still works with wheel-over-shift and drag. */
 .app-shell .toolbar-scroll {
   scrollbar-width: none;
 }
@@ -67,4 +43,19 @@
 .app-shell.layout-compact [data-reading-words],
 .app-shell.layout-compact [data-reading-time] {
   display: none;
+}
+
+/* Smooth panel transitions (honours prefers-reduced-motion in index.css). */
+.app-shell .panel-surface {
+  box-shadow: -6px 0 24px rgb(0 0 0 / 0.08);
+}
+
+/* Reserve top-left room for the sidebar reopen / mobile hamburger button. */
+.app-shell.desktop-sidebar-collapsed .app-main > section > header,
+.app-shell.desktop-sidebar-collapsed .app-main > header,
+.app-shell.desktop-sidebar-collapsed .app-main > div > header,
+.app-shell.app-compact .app-main > section > header,
+.app-shell.app-compact .app-main > header,
+.app-shell.app-compact .app-main > div > header {
+  padding-left: 3.25rem;
 }

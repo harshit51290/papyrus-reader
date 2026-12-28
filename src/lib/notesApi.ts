@@ -21,6 +21,7 @@
  *    what the reader typed in this session.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CreateNoteParams,
@@ -43,9 +44,6 @@ import { extractWikiLinks, isNoteId, renderMarkdown } from '@/lib/notes';
  * importing `isTauri` back from it would close an import cycle to save a
  * two-line predicate. Both copies carry this note; if one changes, change both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /**
  * Runs `real` when the Rust core is present, `fallback` when it is not.

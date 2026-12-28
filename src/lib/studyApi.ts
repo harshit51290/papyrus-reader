@@ -17,6 +17,7 @@
  *    saved something.
  */
 
+import { isTauri } from '@/lib/tauriEnv';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   DueSummary,
@@ -41,9 +42,6 @@ import { isGoalMetric, isGoalPeriod } from '@/lib/study';
  * importing `isTauri` back from it would close an import cycle to save a
  * two-line predicate. Both copies carry this note; if one changes, change both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /** The message the browser path gives for a write it cannot perform. */
 function desktopOnly(action: string): Error {
@@ -270,7 +268,7 @@ function parseHeatmapCells(raw: unknown): HeatmapCells {
 export async function studyDueToday(params: { deckId?: string | null }): Promise<DueSummary> {
   if (!isTauri()) return { total_due: 0, due_today: 0, decks: [] };
   const raw = await invoke('study_due_today', {
-    deck_id: params.deckId ?? null,
+    deckId: params.deckId ?? null,
   });
   return parseDueSummary(raw);
 }
@@ -296,7 +294,7 @@ export async function studyWeakAreas(params: {
 }): Promise<WeakArea[]> {
   if (!isTauri()) return [];
   const raw = await invoke('study_weak_areas', {
-    deck_id: params.deckId ?? null,
+    deckId: params.deckId ?? null,
     limit: params.limit,
   });
   return arr(raw, 'weak areas').map(parseWeakArea);
@@ -315,7 +313,7 @@ export async function studyMasteryEstimate(params: { deckId: string }): Promise<
       estimated_days_to_mastery: 0,
     };
   }
-  const raw = await invoke('study_mastery_estimate', { deck_id: params.deckId });
+  const raw = await invoke('study_mastery_estimate', { deckId: params.deckId });
   return parseMasteryEstimate(raw);
 }
 
@@ -370,8 +368,8 @@ export async function studySetGoal(params: {
   if (!isTauri()) throw desktopOnly('setting a goal');
   const raw = await invoke('study_set_goal', {
     period: params.period,
-    target_cards: params.targetCards,
-    target_minutes: params.targetMinutes,
+    targetCards: params.targetCards,
+    targetMinutes: params.targetMinutes,
   });
   return parseGoal(raw);
 }

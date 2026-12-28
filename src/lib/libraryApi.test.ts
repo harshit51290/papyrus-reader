@@ -96,7 +96,7 @@ function validCollection(overrides: Record<string, unknown> = {}): Record<string
     description: '',
     color: '#6366f1',
     icon: 'folder',
-    parent_id: null,
+    parentId: null,
     sort_order: 0,
     created_at: '2026-01-01 00:00:00',
     updated_at: '2026-01-01 00:00:00',
@@ -161,9 +161,9 @@ describe('the collections', () => {
       {
         name: 'Shelf',
         description: null,
-        color: null,
+        colour: null,
         icon: null,
-        parent_id: 'c0',
+        parentId: 'c0',
       },
       validCollection(),
     );
@@ -183,7 +183,7 @@ describe('the collections', () => {
       () => librarySetCollectionColour({ id: 'c1', colour: '#ff0000' }),
       'library_set_collection_colour',
       { id: 'c1', colour: '#ff0000' },
-      validCollection({ color: '#ff0000' }),
+      validCollection({ colour: '#ff0000' }),
     );
   });
 
@@ -208,7 +208,7 @@ describe('the tags', () => {
     await expectInvoke(
       () => libraryCreateTag({ name: 'exam' }),
       'library_create_tag',
-      { name: 'exam', color: null },
+      { name: 'exam', colour: null },
       { id: 't1', name: 'exam', color: '#6366f1', created_at: '', document_count: 0 },
     );
   });
@@ -217,7 +217,7 @@ describe('the tags', () => {
     await expectInvoke(
       () => librarySetDocumentTags({ documentId: 'd1', tagIds: ['t1', 't2'] }),
       'library_set_document_tags',
-      { document_id: 'd1', tag_ids: ['t1', 't2'] },
+      { documentId: 'd1', tagIds: ['t1', 't2'] },
       null,
     );
   });
@@ -310,7 +310,7 @@ describe('duplicates, missing files and the statistics', () => {
     await expectInvoke(
       () => libraryMergeDuplicates({ keepId: 'd1', removeIds: ['d2'] }),
       'library_merge_duplicates',
-      { keep_id: 'd1', remove_ids: ['d2'] },
+      { keepId: 'd1', removeIds: ['d2'] },
       null,
     );
   });
@@ -354,7 +354,7 @@ describe('duplicates, missing files and the statistics', () => {
     await expectInvoke(
       () => librarySetReadingGoal({ targetDocuments: 2, targetMinutes: 30 }),
       'library_set_reading_goal',
-      { target_documents: 2, target_minutes: 30 },
+      { targetDocuments: 2, targetMinutes: 30 },
       {
         daily_documents: 2,
         daily_minutes: 30,
@@ -394,20 +394,20 @@ describe('filing and listing', () => {
     await expectInvoke(
       () => libraryAddToCollection({ documentId: 'd1', collectionId: 'c1' }),
       'library_add_to_collection',
-      { document_id: 'd1', collection_id: 'c1' },
+      { documentId: 'd1', collectionId: 'c1' },
       null,
     );
     invokeMock.mockResolvedValueOnce(null);
     await libraryRemoveFromCollection({ documentId: 'd1', collectionId: 'c1' });
     expect(invokeMock).toHaveBeenCalledWith('library_remove_from_collection', {
-      document_id: 'd1',
-      collection_id: 'c1',
+      documentId: 'd1',
+      collectionId: 'c1',
     });
     invokeMock.mockResolvedValueOnce(null);
     await libraryMoveToCollection({ documentId: 'd1', collectionId: 'c2' });
     expect(invokeMock).toHaveBeenCalledWith('library_move_to_collection', {
-      document_id: 'd1',
-      collection_id: 'c2',
+      documentId: 'd1',
+      collectionId: 'c2',
     });
   });
 
@@ -423,8 +423,8 @@ describe('filing and listing', () => {
       'library_list_filtered',
       {
         filters: [{ kind: 'status', value: 'unread' }],
-        sort_field: 'title',
-        sort_direction: 'asc',
+        sortField: 'title',
+        sortDirection: 'asc',
         limit: 50,
       },
       [validItem()],
@@ -470,7 +470,7 @@ describe('the batch actions', () => {
     await expectInvoke(
       () => libraryBatchMove({ ids: ['d1'], collectionId: 'c1' }),
       'library_batch_move',
-      { ids: ['d1'], collection_id: 'c1' },
+      { ids: ['d1'], collectionId: 'c1' },
       1,
     );
   });

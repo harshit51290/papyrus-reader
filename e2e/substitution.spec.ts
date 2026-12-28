@@ -21,7 +21,11 @@ import { SUBSTITUTION_PDF } from './global-setup';
  */
 
 const HARNESS = '/e2e/fixtures/viewer.html';
-const BYTES = readFileSync(SUBSTITUTION_PDF);
+let cachedBytes: Buffer | null = null;
+function pdfBytes(): Buffer {
+  if (!cachedBytes) cachedBytes = readFileSync(SUBSTITUTION_PDF);
+  return cachedBytes;
+}
 
 /** The tolerance `viewer.spec.ts` already uses for the layer-over-canvas check. */
 const TOLERANCE = 1;
@@ -133,7 +137,7 @@ async function readDeclaredWidths(page: Page, pageNumber: number) {
           .map((i) => ({ str: i.str, width: i.width })),
       };
     },
-    { pdf: BYTES.toString('base64'), n: pageNumber },
+    { pdf: pdfBytes().toString('base64'), n: pageNumber },
   );
 }
 
@@ -192,7 +196,7 @@ const runUnion = (runs: Run[]) => ({
 
 test.describe('text layer with a substituted font', () => {
   test('PDF.js substitutes the font instead of using an embedded one', async ({ page }) => {
-    const { messages } = await openFixture(page, BYTES, '?mode=continuous');
+    const { messages } = await openFixture(page, pdfBytes(), '?mode=continuous');
     const { runs, fontFaces, fontFaceRules } = await readRuns(page, 1);
 
     // Proof rather than assumption. PDF.js only tries to install a substitute
@@ -231,7 +235,7 @@ test.describe('text layer with a substituted font', () => {
 
   for (const zoom of ZOOMS) {
     test(`lays the substituted text over the canvas at zoom ${zoom}`, async ({ page }) => {
-      await openFixture(page, BYTES, `?mode=continuous&zoom=${zoom}`);
+      await openFixture(page, pdfBytes(), `?mode=continuous&zoom=${zoom}`);
 
       // Scoped to the pages: PDF.js appends a scratch canvas to <body> to measure
       // glyph widths with, and counting that would make this check meaningless.
@@ -261,7 +265,7 @@ test.describe('text layer with a substituted font', () => {
 
   for (const zoom of ZOOMS) {
     test(`puts every corrected run on the PDF's own advances at zoom ${zoom}`, async ({ page }) => {
-      await openFixture(page, BYTES, `?mode=continuous&zoom=${zoom}`);
+      await openFixture(page, pdfBytes(), `?mode=continuous&zoom=${zoom}`);
 
       for (const pageNumber of PAGES) {
         const { runs } = await readRuns(page, pageNumber);
@@ -313,7 +317,7 @@ test.describe('text layer with a substituted font', () => {
       readFileSync(new URL('./fixtures/papyrus-demo.pdf', import.meta.url)),
       [1, 2],
     );
-    const subject = await edgesOf(BYTES, PAGES);
+    const subject = await edgesOf(pdfBytes(), PAGES);
 
     for (const row of subject) {
       const base = control.find((c) => c.page === row.page) ?? control[0];
@@ -335,7 +339,7 @@ test.describe('text layer with a substituted font', () => {
   });
 
   test('reads back the right words from a selection', async ({ page }) => {
-    await openFixture(page, BYTES, '?mode=continuous');
+    await openFixture(page, pdfBytes(), '?mode=continuous');
 
     // Select a passage the way a drag does, and read it back through the
     // browser's own selection machinery.

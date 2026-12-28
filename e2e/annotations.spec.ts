@@ -158,16 +158,24 @@ test.describe('annotations', () => {
     expect(blend).toBe('multiply');
   });
 
-  test('switches to screen on an inverted page so the mark stays visible', async ({ page }) => {
-    // On a dark theme the page underneath is already near-black, and
-    // `multiply` against near-black is near-black. The mark would vanish.
+  test('pre-inverts highlights on an inverted page so the true hue stays visible', async ({
+    page,
+  }) => {
+    // `.pdf-page-invert` applies `filter: invert(1) hue-rotate(180deg)` to the
+    // page box, so pre-inverting `.ann-quad` with `multiply` keeps the chosen
+    // ink hue intact instead of shifting it under the parent filter.
     await openFixture(page, '?annots=1&theme=oled');
 
-    const blend = await page
-      .locator('[data-testid="annotation-quad"]')
-      .evaluate((el) => getComputedStyle(el).mixBlendMode);
+    const style = await page.locator('[data-testid="annotation-quad"]').evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        mixBlendMode: computed.mixBlendMode,
+        filter: computed.filter,
+      };
+    });
 
-    expect(blend).toBe('screen');
+    expect(style.mixBlendMode).toBe('multiply');
+    expect(style.filter).toContain('invert(1)');
   });
 
   test('draws an underline as a rule, not a filled box', async ({ page }) => {
@@ -190,7 +198,7 @@ test.describe('annotations', () => {
     expect(style.height).toBeLessThan(6);
   });
 
-  test('draws a strikethrough with rules above and below its band', async ({ page }) => {
+  test('draws a strikethrough as a single centered rule', async ({ page }) => {
     await openFixture(page, '?annots=1&annotsType=strikeout');
 
     const style = await page.locator('[data-testid="annotation-quad"]').evaluate((el) => {
@@ -204,7 +212,7 @@ test.describe('annotations', () => {
 
     expect(style.background).toBe('rgba(0, 0, 0, 0)');
     expect(style.borderTop).toBeGreaterThan(0);
-    expect(style.borderBottom).toBeGreaterThan(0);
+    expect(style.borderBottom).toBe(0);
   });
 
   test('labels the mark with its type so the panel can find it', async ({ page }) => {

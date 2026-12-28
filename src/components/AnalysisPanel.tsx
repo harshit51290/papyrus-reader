@@ -453,7 +453,7 @@ function ClaimsSection(props: { documentId: string; onNavigate?: (page: number) 
   );
 }
 
-function TablesSection() {
+function TablesSection({ documentId }: { documentId: string }) {
   const [state, setState] = useState<LoadState<Table[]>>({ kind: 'loading' });
 
   useEffect(() => {
@@ -471,7 +471,7 @@ function TablesSection() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [documentId]);
 
   return (
     <ValueSection state={state}>
@@ -517,7 +517,7 @@ function TablesSection() {
   );
 }
 
-function CodeSection() {
+function CodeSection({ documentId }: { documentId: string }) {
   const [state, setState] = useState<LoadState<CodeBlock[]>>({ kind: 'loading' });
 
   useEffect(() => {
@@ -535,7 +535,7 @@ function CodeSection() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [documentId]);
 
   return (
     <ValueSection state={state}>
@@ -851,6 +851,20 @@ export function AnalysisPanel({ documentId, onNavigate, onClose }: AnalysisPanel
       <div
         role="tablist"
         aria-label="Analysis sections"
+        onKeyDown={(e) => {
+          const idx = TABS.findIndex((t) => t.id === active);
+          if (idx < 0) return;
+          let next = -1;
+          if (e.key === 'ArrowRight') next = (idx + 1) % TABS.length;
+          else if (e.key === 'ArrowLeft') next = (idx - 1 + TABS.length) % TABS.length;
+          else if (e.key === 'Home') next = 0;
+          else if (e.key === 'End') next = TABS.length - 1;
+          if (next < 0) return;
+          e.preventDefault();
+          const target = TABS[next].id;
+          setActive(target);
+          document.getElementById(`analysis-tab-${target}`)?.focus();
+        }}
         className="flex flex-wrap gap-1 border-b border-border px-2 py-1.5"
       >
         {TABS.map((tab) => {
@@ -891,8 +905,8 @@ export function AnalysisPanel({ documentId, onNavigate, onClose }: AnalysisPanel
         {active === 'collections' && <CollectionsSection documentId={documentId} />}
         {active === 'sentiment' && <SentimentSection documentId={documentId} />}
         {active === 'claims' && <ClaimsSection documentId={documentId} onNavigate={onNavigate} />}
-        {active === 'tables' && <TablesSection />}
-        {active === 'code' && <CodeSection />}
+        {active === 'tables' && <TablesSection documentId={documentId} />}
+        {active === 'code' && <CodeSection documentId={documentId} />}
         {active === 'index' && <IndexSection documentId={documentId} />}
         {active === 'citations' && <CitationsSection documentId={documentId} />}
         {active === 'checklist' && <ChecklistSection documentId={documentId} />}

@@ -269,8 +269,12 @@ export function SystemPanel() {
             className="hidden"
             onChange={(event) => {
               const file = event.target.files?.[0];
+              event.target.value = '';
               if (!file) return;
-              void file.text().then((text) => setImportText(text));
+              void file.text().then(
+                (text) => setImportText(text),
+                () => setImportText(''),
+              );
             }}
           />
         </div>
@@ -530,7 +534,10 @@ export function SystemPanel() {
             <div className="mt-1.5 flex gap-1.5">
               <button
                 type="button"
-                onClick={() => void state.runFactoryReset()}
+                onClick={() => {
+                  setResetArmed(false);
+                  void state.runFactoryReset();
+                }}
                 disabled={state.isBusy}
                 className="flex items-center gap-1.5 rounded-md border border-destructive/40 px-2 py-1 text-xs text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-40"
               >

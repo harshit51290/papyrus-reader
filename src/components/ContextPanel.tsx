@@ -43,35 +43,44 @@ const TABS: { id: PanelTab['kind']; label: string }[] = [
 ];
 
 export function ContextPanel() {
-  const { setContextPanelOpen } = usePrefs();
-  const { selection, document, clearSelection, page } = useReader();
+  const setContextPanelOpen = usePrefs((s) => s.setContextPanelOpen);
+  const selection = useReader((s) => s.selection);
+  const document = useReader((s) => s.document);
+  const clearSelection = useReader((s) => s.clearSelection);
+  const page = useReader((s) => s.page);
   const lookup = useDictionary((state) => state.lookup);
   const [tab, setTab] = useState<PanelTab['kind']>('words');
 
-  // Looking up on selection, rather than waiting for a separate "define" click,
-  // is what makes double-clicking a word feel instant. The token inside the
-  // store drops a superseded response, so dragging a selection across several
-  // words settles on the last one rather than whichever request resolved last.
   useEffect(() => {
     if (selection) void lookup(selection.term);
   }, [selection, lookup]);
 
-  // A selection belongs to the words tab. Switching away and back keeps the
-  // selection, but arriving on the words tab with a fresh selection should
-  // show it — so the tab follows the selection only when there is one.
   useEffect(() => {
     if (selection) setTab('words');
   }, [selection]);
 
+  function onTabKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const idx = TABS.findIndex((t) => t.id === tab);
+    if (idx < 0) return;
+    let next = -1;
+    if (event.key === 'ArrowRight') next = (idx + 1) % TABS.length;
+    else if (event.key === 'ArrowLeft') next = (idx - 1 + TABS.length) % TABS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = TABS.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    const targetTab = TABS[next].id;
+    setTab(targetTab);
+    window.document.getElementById(`context-tab-${targetTab}`)?.focus();
+  }
+
   return (
     <aside
-      // Rounded and bordered to match the thumbnail rail, so the reading surface
-      // reads as a third panel rather than butting into the sidebar edge.
-      className="flex w-80 shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-surface"
+      className="panel-surface flex w-96 shrink-0 flex-col overflow-hidden border-l border-border bg-surface"
       aria-label="Context panel"
     >
       <div className="flex items-center justify-between border-b border-border px-4 py-2">
-        <h2 className="text-sm font-medium">Context</h2>
+        <h2 className="text-sm font-medium">Tools & Context</h2>
         <button
           type="button"
           onClick={() => setContextPanelOpen(false)}
@@ -82,17 +91,11 @@ export function ContextPanel() {
         </button>
       </div>
 
-      {/*
-        The tab strip.
-
-        `role="tablist"` with real tabs, because a row of buttons that only
-        *looks* like tabs is announced as a row of buttons and the reader
-        cannot tell which one is showing.
-      */}
       <div
         role="tablist"
         aria-label="Context panel sections"
-        className="flex border-b border-border"
+        onKeyDown={onTabKeyDown}
+        className="grid grid-cols-7 border-b border-border"
       >
         {TABS.map((entry) => (
           <button
@@ -100,11 +103,12 @@ export function ContextPanel() {
             type="button"
             role="tab"
             id={`context-tab-${entry.id}`}
+            tabIndex={tab === entry.id ? 0 : -1}
             aria-selected={tab === entry.id}
             aria-controls={`context-panel-${entry.id}`}
             onClick={() => setTab(entry.id)}
             className={[
-              'flex-1 border-b-2 px-2 py-1.5 text-xs transition-colors',
+              'min-w-0 truncate border-b-2 px-1 py-2 text-center text-[11px] font-medium whitespace-nowrap transition-colors',
               tab === entry.id
                 ? 'border-accent text-foreground'
                 : 'border-transparent text-muted-foreground hover:text-foreground',

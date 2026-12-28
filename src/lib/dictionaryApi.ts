@@ -17,6 +17,7 @@
  */
 
 import { invoke } from '@tauri-apps/api/core';
+import { isTauri } from '@/lib/tauriEnv';
 import type {
   Card,
   CardKind,
@@ -37,31 +38,7 @@ import type {
   SavedWordFilter,
 } from '@/lib/dictionary';
 import { isCardKind, isSavedWordFilter } from '@/lib/dictionary';
-import {
-  fakeDictionaryCardWithHistory,
-  fakeDictionaryCreateCard,
-  fakeDictionaryCreateDeck,
-  fakeDictionaryDeckStats,
-  fakeDictionaryDeleteDeck,
-  fakeDictionaryDeleteSavedWord,
-  fakeDictionaryDueCards,
-  fakeDictionaryExportAnki,
-  fakeDictionaryImportAnki,
-  fakeDictionaryListCards,
-  fakeDictionaryListDecks,
-  fakeDictionaryListHistory,
-  fakeDictionaryListPacks,
-  fakeDictionaryListSavedWords,
-  fakeDictionaryLookup,
-  fakeDictionaryMakeCardFromWord,
-  fakeDictionaryMatch,
-  fakeDictionaryRecordLookup,
-  fakeDictionaryReviewCard,
-  fakeDictionarySaveWord,
-  fakeDictionarySetCardSuspended,
-  fakeDictionarySetSavedWordNote,
-  fakeDictionarySetSavedWordStarred,
-} from '@/lib/fakeDictionary';
+const loadFake = () => import('@/lib/fakeDictionary');
 
 /**
  * Whether the Tauri bridge is present.
@@ -70,9 +47,6 @@ import {
  * importing `isTauri` back from it would close an import cycle to save a
  * two-line predicate. Both copies carry this note; if one changes, change both.
  */
-function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /**
  * Runs `real` when the Rust core is present, `fallback` when it is not.
@@ -309,14 +283,14 @@ export async function dictionaryLookup(params: {
 }): Promise<LookupResult> {
   return callOrFake(
     () => invoke('dictionary_lookup', { term: params.term, language: params.language }),
-    () => fakeDictionaryLookup(params.term, params.language),
+    () => loadFake().then((m) => m.fakeDictionaryLookup(params.term, params.language)),
   ).then(parseLookupResult);
 }
 
 export async function dictionaryListPacks(): Promise<DictionaryPack[]> {
   const raw = await callOrFake(
     () => invoke('dictionary_list_packs', {}),
-    () => fakeDictionaryListPacks(),
+    () => loadFake().then((m) => m.fakeDictionaryListPacks()),
   );
   return (raw as unknown[]).map(parsePack);
 }
@@ -327,7 +301,7 @@ export async function dictionaryRecordLookup(params: {
 }): Promise<void> {
   await callOrFake(
     () => invoke('dictionary_record_lookup', { headword: params.headword, found: params.found }),
-    () => fakeDictionaryRecordLookup(params.headword, params.found),
+    () => loadFake().then((m) => m.fakeDictionaryRecordLookup(params.headword, params.found)),
   );
 }
 
@@ -336,7 +310,7 @@ export async function dictionaryListHistory(params: {
 }): Promise<DictionaryHistoryEntry[]> {
   const raw = await callOrFake(
     () => invoke('dictionary_list_history', { limit: params.limit }),
-    () => fakeDictionaryListHistory(params.limit),
+    () => loadFake().then((m) => m.fakeDictionaryListHistory(params.limit)),
   );
   return (raw as unknown[]).map(parseHistoryEntry);
 }
@@ -353,7 +327,7 @@ export async function dictionaryMatch(params: {
         pattern: params.pattern,
         limit: params.limit,
       }),
-    () => fakeDictionaryMatch(params.kind, params.pattern, params.limit),
+    () => loadFake().then((m) => m.fakeDictionaryMatch(params.kind, params.pattern, params.limit)),
   );
   return (raw as unknown[]).map((s, i) => str(s, `match[${i}]`));
 }
@@ -365,7 +339,7 @@ export async function dictionaryMatch(params: {
 export async function dictionarySaveWord(params: { params: SaveWordParams }): Promise<SavedWord> {
   const raw = await callOrFake(
     () => invoke('dictionary_save_word', { params: params.params }),
-    () => fakeDictionarySaveWord(params.params),
+    () => loadFake().then((m) => m.fakeDictionarySaveWord(params.params)),
   );
   return parseSavedWord(raw);
 }
@@ -382,9 +356,9 @@ export async function dictionaryListSavedWords(params: {
     () =>
       invoke('dictionary_list_saved_words', {
         filter: params.filter,
-        document_id: params.documentId,
+        documentId: params.documentId,
       }),
-    () => fakeDictionaryListSavedWords(params.filter, params.documentId),
+    () => loadFake().then((m) => m.fakeDictionaryListSavedWords(params.filter, params.documentId)),
   );
   return (raw as unknown[]).map(parseSavedWord);
 }
@@ -392,7 +366,7 @@ export async function dictionaryListSavedWords(params: {
 export async function dictionaryDeleteSavedWord(params: { id: string }): Promise<void> {
   await callOrFake(
     () => invoke('dictionary_delete_saved_word', { id: params.id }),
-    () => fakeDictionaryDeleteSavedWord(params.id),
+    () => loadFake().then((m) => m.fakeDictionaryDeleteSavedWord(params.id)),
   );
 }
 
@@ -402,7 +376,7 @@ export async function dictionarySetSavedWordStarred(params: {
 }): Promise<SavedWord> {
   const raw = await callOrFake(
     () => invoke('dictionary_set_saved_word_starred', { id: params.id, starred: params.starred }),
-    () => fakeDictionarySetSavedWordStarred(params.id, params.starred),
+    () => loadFake().then((m) => m.fakeDictionarySetSavedWordStarred(params.id, params.starred)),
   );
   return parseSavedWord(raw);
 }
@@ -413,7 +387,7 @@ export async function dictionarySetSavedWordNote(params: {
 }): Promise<SavedWord> {
   const raw = await callOrFake(
     () => invoke('dictionary_set_saved_word_note', { id: params.id, note: params.note }),
-    () => fakeDictionarySetSavedWordNote(params.id, params.note),
+    () => loadFake().then((m) => m.fakeDictionarySetSavedWordNote(params.id, params.note)),
   );
   return parseSavedWord(raw);
 }
@@ -425,7 +399,7 @@ export async function dictionarySetSavedWordNote(params: {
 export async function dictionaryListDecks(): Promise<Deck[]> {
   const raw = await callOrFake(
     () => invoke('dictionary_list_decks', {}),
-    () => fakeDictionaryListDecks(),
+    () => loadFake().then((m) => m.fakeDictionaryListDecks()),
   );
   return (raw as unknown[]).map(parseDeck);
 }
@@ -436,7 +410,7 @@ export async function dictionaryCreateDeck(params: {
 }): Promise<Deck> {
   const raw = await callOrFake(
     () => invoke('dictionary_create_deck', { name: params.name, source: params.source }),
-    () => fakeDictionaryCreateDeck(params.name, params.source),
+    () => loadFake().then((m) => m.fakeDictionaryCreateDeck(params.name, params.source)),
   );
   return parseDeck(raw);
 }
@@ -444,22 +418,22 @@ export async function dictionaryCreateDeck(params: {
 export async function dictionaryDeleteDeck(params: { id: string }): Promise<void> {
   await callOrFake(
     () => invoke('dictionary_delete_deck', { id: params.id }),
-    () => fakeDictionaryDeleteDeck(params.id),
+    () => loadFake().then((m) => m.fakeDictionaryDeleteDeck(params.id)),
   );
 }
 
 export async function dictionaryCreateCard(params: { params: CreateCardParams }): Promise<Card> {
   const raw = await callOrFake(
     () => invoke('dictionary_create_card', { params: params.params }),
-    () => fakeDictionaryCreateCard(params.params),
+    () => loadFake().then((m) => m.fakeDictionaryCreateCard(params.params)),
   );
   return parseCard(raw);
 }
 
 export async function dictionaryListCards(params: { deckId: string }): Promise<Card[]> {
   const raw = await callOrFake(
-    () => invoke('dictionary_list_cards', { deck_id: params.deckId }),
-    () => fakeDictionaryListCards(params.deckId),
+    () => invoke('dictionary_list_cards', { deckId: params.deckId }),
+    () => loadFake().then((m) => m.fakeDictionaryListCards(params.deckId)),
   );
   return (raw as unknown[]).map(parseCard);
 }
@@ -469,8 +443,8 @@ export async function dictionaryDueCards(params: {
   limit: number;
 }): Promise<Card[]> {
   const raw = await callOrFake(
-    () => invoke('dictionary_due_cards', { deck_id: params.deckId, limit: params.limit }),
-    () => fakeDictionaryDueCards(params.deckId, params.limit),
+    () => invoke('dictionary_due_cards', { deckId: params.deckId, limit: params.limit }),
+    () => loadFake().then((m) => m.fakeDictionaryDueCards(params.deckId, params.limit)),
   );
   return (raw as unknown[]).map(parseCard);
 }
@@ -478,7 +452,7 @@ export async function dictionaryDueCards(params: {
 export async function dictionaryReviewCard(params: { params: ReviewCardParams }): Promise<Card> {
   const raw = await callOrFake(
     () => invoke('dictionary_review_card', { params: params.params }),
-    () => fakeDictionaryReviewCard(params.params),
+    () => loadFake().then((m) => m.fakeDictionaryReviewCard(params.params)),
   );
   return parseCard(raw);
 }
@@ -486,7 +460,7 @@ export async function dictionaryReviewCard(params: { params: ReviewCardParams })
 export async function dictionaryCardWithHistory(params: { id: string }): Promise<CardWithHistory> {
   const raw = await callOrFake(
     () => invoke('dictionary_card_with_history', { id: params.id }),
-    () => fakeDictionaryCardWithHistory(params.id),
+    () => loadFake().then((m) => m.fakeDictionaryCardWithHistory(params.id)),
   );
   return parseCardWithHistory(raw);
 }
@@ -497,23 +471,23 @@ export async function dictionarySetCardSuspended(params: {
 }): Promise<Card> {
   const raw = await callOrFake(
     () => invoke('dictionary_set_card_suspended', { id: params.id, suspended: params.suspended }),
-    () => fakeDictionarySetCardSuspended(params.id, params.suspended),
+    () => loadFake().then((m) => m.fakeDictionarySetCardSuspended(params.id, params.suspended)),
   );
   return parseCard(raw);
 }
 
 export async function dictionaryDeckStats(params: { deckId: string }): Promise<DeckStats> {
   const raw = await callOrFake(
-    () => invoke('dictionary_deck_stats', { deck_id: params.deckId }),
-    () => fakeDictionaryDeckStats(params.deckId),
+    () => invoke('dictionary_deck_stats', { deckId: params.deckId }),
+    () => loadFake().then((m) => m.fakeDictionaryDeckStats(params.deckId)),
   );
   return parseDeckStats(raw);
 }
 
 export async function dictionaryExportAnki(params: { deckId: string }): Promise<string> {
   const raw = await callOrFake(
-    () => invoke('dictionary_export_anki', { deck_id: params.deckId }),
-    () => fakeDictionaryExportAnki(params.deckId),
+    () => invoke('dictionary_export_anki', { deckId: params.deckId }),
+    () => loadFake().then((m) => m.fakeDictionaryExportAnki(params.deckId)),
   );
   return str(raw, 'tsv');
 }
@@ -523,8 +497,8 @@ export async function dictionaryImportAnki(params: {
   tsv: string;
 }): Promise<number> {
   const raw = await callOrFake(
-    () => invoke('dictionary_import_anki', { deck_id: params.deckId, tsv: params.tsv }),
-    () => fakeDictionaryImportAnki(params.deckId, params.tsv),
+    () => invoke('dictionary_import_anki', { deckId: params.deckId, tsv: params.tsv }),
+    () => loadFake().then((m) => m.fakeDictionaryImportAnki(params.deckId, params.tsv)),
   );
   return num(raw, 'imported');
 }
@@ -536,10 +510,10 @@ export async function dictionaryMakeCardFromWord(params: {
   const raw = await callOrFake(
     () =>
       invoke('dictionary_make_card_from_word', {
-        saved_word_id: params.savedWordId,
-        deck_id: params.deckId,
+        savedWordId: params.savedWordId,
+        deckId: params.deckId,
       }),
-    () => fakeDictionaryMakeCardFromWord(params.savedWordId, params.deckId),
+    () => loadFake().then((m) => m.fakeDictionaryMakeCardFromWord(params.savedWordId, params.deckId)),
   );
   return parseCard(raw);
 }

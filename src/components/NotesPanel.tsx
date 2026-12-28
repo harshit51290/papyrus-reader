@@ -20,7 +20,7 @@
  *   the reader has to delete.
  * - **Todos live in the body.** `- [ ]` and `- [x]` are Markdown the reader
  *   typed, so the checkboxes are derived from the body rather than kept in a
- *   list beside it ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â one source of truth, and a toggle rewrites exactly the
+ *   list beside it — one source of truth, and a toggle rewrites exactly the
  *   character it should.
  * - **Backlinks and outgoing links are different questions.** "What links
  *   here" is a different list from "what does this link to", and the panel
@@ -97,7 +97,7 @@ function todayIso(): string {
  * The title a template gives a note.
  *
  * The suffix is appended to whatever the reader has typed, so "Weekly sync"
- * plus the meeting template reads "Weekly sync ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Meeting". Clicking the same
+ * plus the meeting template reads "Weekly sync — Meeting". Clicking the same
  * template twice does not append it twice, and an empty base falls back to the
  * template's own label rather than to a dangling separator.
  */
@@ -114,7 +114,7 @@ function templateTitle(template: NoteTemplate, base: string): string {
  *
  * In the app this is the native save dialog and the file the reader names.
  * In the browser preview there is no filesystem to write to, so the file is
- * downloaded instead ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â the same bytes, a different mechanism.
+ * downloaded instead — the same bytes, a different mechanism.
  */
 async function writeMarkdownFile(markdown: string, suggestedName: string): Promise<void> {
   if (isTauri()) {
@@ -142,7 +142,7 @@ async function writeMarkdownFile(markdown: string, suggestedName: string): Promi
  *
  * Nodes are the notes; edges are the links between them. A link that points
  * at a note which does not exist yet has no node to point at, so it is left
- * out ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â a graph that drew a line into nothing would be a picture of a
+ * out — a graph that drew a line into nothing would be a picture of a
  * possibility rather than of the reader's notes.
  */
 function GraphView({ graph }: { graph: NoteGraph }) {
@@ -240,7 +240,7 @@ export function NotesPanel({ documentId, pageNumber, onClose }: NotesPanelProps)
   );
 
   // The draft follows the note that is open. The draft is *not* reset on every
-  // keystroke ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â only when the note under it changes.
+  // keystroke — only when the note under it changes.
   useEffect(() => {
     if (selected === null) return;
     setDraftTitle(selected.title);
@@ -358,7 +358,7 @@ export function NotesPanel({ documentId, pageNumber, onClose }: NotesPanelProps)
   return (
     <aside
       aria-label="Notes"
-      className="flex h-full w-[32rem] shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-lg"
+      className="panel-surface flex h-full w-[min(32rem,100%)] shrink-0 flex-col overflow-hidden border-l border-border bg-surface"
     >
       <div className="flex items-center justify-between border-b border-border px-4 py-2">
         <h2 className="text-sm font-medium text-foreground">Notes</h2>

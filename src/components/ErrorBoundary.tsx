@@ -38,7 +38,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
     return (
       <div
         role="alert"
-        className="flex h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-center text-foreground"
+        className="flex h-screen supports-[height:100dvh]:h-[100dvh] flex-col items-center justify-center gap-4 bg-background p-6 text-center text-foreground"
       >
         <h1 className="text-xl font-semibold">The reader stopped unexpectedly</h1>
         <p className="max-w-lg text-sm text-muted-foreground">

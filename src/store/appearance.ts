@@ -411,11 +411,14 @@ export function applyAppearanceToDocument(state: AppearanceState): void {
   // The reader's font choices win over the theme's fonts: a font is a more
   // specific statement of intent than a colour scheme.
   if (state.readingFontStack) root.style.setProperty('--font-serif', state.readingFontStack);
+  else root.style.removeProperty('--font-serif');
   if (state.uiFontStack) root.style.setProperty('--font-sans', state.uiFontStack);
+  else root.style.removeProperty('--font-sans');
 
   // Rounded corners off is a shape, not a colour, so it overrides whatever
   // radius the theme asked for.
   if (!state.roundedCorners) root.style.setProperty('--radius', '0px');
+  else root.style.removeProperty('--radius');
 
   setAttribute(root, 'data-texture', state.texture === 'none' ? null : state.texture);
   setAttribute(root, 'data-transparency', state.transparency ? 'true' : null);
@@ -559,6 +562,7 @@ let nightModeTimer: ReturnType<typeof setInterval> | null = null;
  */
 export function startNightModeSchedule(): void {
   if (nightModeTimer !== null) return;
+  checkNightMode();
   nightModeTimer = setInterval(() => checkNightMode(), 60_000);
 }
 

@@ -147,15 +147,36 @@ export function StudyToolsPanel({ documentId = '' }: StudyToolsPanelProps) {
 
   const currentDocument = documents.find((doc) => doc.id === documentId) ?? null;
 
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const idx = TABS.findIndex((t) => t.id === tab);
+    if (idx < 0) return;
+    let next = -1;
+    if (event.key === 'ArrowRight') next = (idx + 1) % TABS.length;
+    else if (event.key === 'ArrowLeft') next = (idx - 1 + TABS.length) % TABS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = TABS.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    const targetTab = TABS[next].id;
+    setTab(targetTab);
+    window.document.getElementById(`study-tools-tab-${targetTab}`)?.focus();
+  };
+
   return (
     <section aria-label="Study tools" className="flex flex-col gap-3 text-foreground">
-      <div role="tablist" aria-label="Study tools" className="flex flex-wrap gap-1">
+      <div
+        role="tablist"
+        aria-label="Study tools"
+        onKeyDown={onTabKeyDown}
+        className="flex flex-wrap gap-1"
+      >
         {TABS.map((entry) => (
           <button
             key={entry.id}
             type="button"
             role="tab"
             id={`study-tools-tab-${entry.id}`}
+            tabIndex={tab === entry.id ? 0 : -1}
             aria-selected={tab === entry.id}
             aria-controls={`study-tools-panel-${entry.id}`}
             onClick={() => setTab(entry.id)}
@@ -849,8 +870,35 @@ function FocusTab({ onError }: FocusTabProps) {
     return () => window.clearInterval(handle);
   }, [running]);
 
-  const plannedSeconds = planned * 60;
+  const plannedSeconds = Math.max(1, planned) * 60;
   const remaining = Math.max(0, plannedSeconds - elapsed);
+
+  const finish = useCallback(
+    async (interrupted: boolean) => {
+      if (session === null) return;
+      try {
+        await studyToolsFocusFinish({
+          id: session.id,
+          focusedSeconds: Math.min(elapsed, plannedSeconds),
+          interrupted,
+        });
+        setSession(null);
+        setRunning(false);
+        setBlocked(false);
+        setElapsed(0);
+        refresh();
+      } catch (e) {
+        onError(message(e));
+      }
+    },
+    [session, elapsed, plannedSeconds, refresh, onError],
+  );
+
+  useEffect(() => {
+    if (running && session !== null && elapsed >= plannedSeconds) {
+      void finish(false);
+    }
+  }, [running, session, elapsed, plannedSeconds, finish]);
 
   const start = async () => {
     try {
@@ -860,24 +908,6 @@ function FocusTab({ onError }: FocusTabProps) {
       setRunning(true);
       setBlocked(true);
       onError(null);
-    } catch (e) {
-      onError(message(e));
-    }
-  };
-
-  const finish = async (interrupted: boolean) => {
-    if (session === null) return;
-    try {
-      await studyToolsFocusFinish({
-        id: session.id,
-        focusedSeconds: elapsed,
-        interrupted,
-      });
-      setSession(null);
-      setRunning(false);
-      setBlocked(false);
-      setElapsed(0);
-      refresh();
     } catch (e) {
       onError(message(e));
     }

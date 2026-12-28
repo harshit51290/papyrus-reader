@@ -30,18 +30,8 @@ export interface PageSize {
 export const FALLBACK_PAGE_SIZE: PageSize = { width: 595, height: 842 };
 
 /** Pages measured per chunk, yielding to the event loop between them. */
-const MEASURE_BATCH = 20;
+const MEASURE_BATCH = 8;
 
-/**
- * Measures every page at scale 1, reporting progress as it goes.
- *
- * Chunked rather than `Promise.all` over all pages: a 500-page document would
- * otherwise issue 500 concurrent page loads. `onProgress` lets the caller paint a
- * partial layout instead of a blank pane while the tail is still measuring.
- *
- * `isCancelled` lets the caller bail out when the document is closed mid-pass;
- * every page still gets a slot, so offsets after a failure stay correct.
- */
 export async function measurePageSizes(
   doc: PDFDocumentProxy,
   onProgress?: (sizes: PageSize[]) => void,
@@ -53,13 +43,18 @@ export async function measurePageSizes(
     if (isCancelled?.()) return sizes;
 
     const end = Math.min(start + MEASURE_BATCH - 1, doc.numPages);
+    const batchPromises: Promise<PageSize>[] = [];
     for (let p = start; p <= end; p++) {
-      sizes.push(await measureOne(doc, p));
+      batchPromises.push(measureOne(doc, p));
     }
+    const batch = await Promise.all(batchPromises);
+    sizes.push(...batch);
 
     if (isCancelled?.()) return sizes;
-    onProgress?.(sizes.slice());
-    // Yield so the partial layout paints instead of freezing the UI.
+    // Emit every 40 pages (and on the very first batch) so huge PDFs don't thrash layout.
+    if (start === 1 || end === doc.numPages || sizes.length % 40 === 0) {
+      onProgress?.(sizes.slice());
+    }
     await new Promise((r) => setTimeout(r, 0));
   }
 
@@ -70,10 +65,7 @@ async function measureOne(doc: PDFDocumentProxy, pageNumber: number): Promise<Pa
   try {
     const page = await doc.getPage(pageNumber);
     const { width, height } = page.getViewport({ scale: 1 });
-    // A PDF can declare a zero-sized MediaBox; treat that as unreadable rather
-    // than dividing by zero somewhere downstream.
     if (!(width > 0) || !(height > 0)) return FALLBACK_PAGE_SIZE;
-    page.cleanup();
     return { width, height };
   } catch {
     return FALLBACK_PAGE_SIZE;

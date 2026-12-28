@@ -306,7 +306,7 @@ describe('annotation styles', () => {
     // `multiply` on an already-dark backdrop collapses to nothing, so a dark
     // theme has to switch to `screen` or the highlight disappears entirely.
     const invert = css.slice(css.indexOf('.pdf-page-invert .ann-quad {'));
-    expect(invert).toMatch(/mix-blend-mode:\s*screen/);
+    expect(invert).toMatch(/filter:\s*invert\(1\)/);
   });
 
   it('draws underline and strikethrough as rules, not filled boxes', () => {
