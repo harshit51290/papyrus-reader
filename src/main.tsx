@@ -15,6 +15,10 @@ import './styles/reader.css';
 import './styles/study.css';
 import './styles/mobile.css';
 import './styles/ui-polish.css';
+import { installAutoHideScrollbars } from './lib/scrollbarAutoHide';
+
+// Scrollbars fade in only while their pane is actually scrolling.
+installAutoHideScrollbars();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

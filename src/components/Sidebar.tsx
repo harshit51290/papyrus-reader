@@ -67,6 +67,13 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
 
+  // On phones the library is a drawer over the page: opening a panel
+  // from it must close the drawer, or the panel opens underneath it.
+  const togglePanel = (open: boolean, setOpen: (value: boolean) => void) => {
+    setOpen(!open);
+    if (!open) onRequestClose?.();
+  };
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -258,7 +265,7 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
       <div className="flex items-center justify-between gap-1 border-b border-border px-2 py-1">
         <button
           type="button"
-          onClick={() => setContextPanelOpen(!contextPanelOpen)}
+          onClick={() => togglePanel(contextPanelOpen, setContextPanelOpen)}
           aria-pressed={contextPanelOpen}
           aria-label="Toggle tools and appearance panel"
           title="Tools, dictionary, study & appearance"
@@ -269,11 +276,11 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
               : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           ].join(' ')}
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+          <SlidersHorizontal className="h-5 w-5" aria-hidden />
         </button>
         <button
           type="button"
-          onClick={() => setAnalysisPanelOpen(!analysisPanelOpen)}
+          onClick={() => togglePanel(analysisPanelOpen, setAnalysisPanelOpen)}
           disabled={!openDocument}
           aria-pressed={analysisPanelOpen}
           aria-label="Toggle document analysis panel"
@@ -285,11 +292,11 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
               : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           ].join(' ')}
         >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden />
+          <Sparkles className="h-5 w-5" aria-hidden />
         </button>
         <button
           type="button"
-          onClick={() => setExportPanelOpen(!exportPanelOpen)}
+          onClick={() => togglePanel(exportPanelOpen, setExportPanelOpen)}
           disabled={!openDocument}
           aria-pressed={exportPanelOpen}
           aria-label="Toggle audio export panel"
@@ -301,11 +308,11 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
               : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           ].join(' ')}
         >
-          <FileAudio className="h-3.5 w-3.5" aria-hidden />
+          <FileAudio className="h-5 w-5" aria-hidden />
         </button>
         <button
           type="button"
-          onClick={() => setAccessibilityPanelOpen(!accessibilityPanelOpen)}
+          onClick={() => togglePanel(accessibilityPanelOpen, setAccessibilityPanelOpen)}
           aria-pressed={accessibilityPanelOpen}
           aria-label="Toggle accessibility and health panel"
           title="Accessibility"
@@ -316,11 +323,11 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
               : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           ].join(' ')}
         >
-          <Accessibility className="h-3.5 w-3.5" aria-hidden />
+          <Accessibility className="h-5 w-5" aria-hidden />
         </button>
         <button
           type="button"
-          onClick={() => setSystemPanelOpen(!systemPanelOpen)}
+          onClick={() => togglePanel(systemPanelOpen, setSystemPanelOpen)}
           aria-pressed={systemPanelOpen}
           aria-label="Toggle system and diagnostics panel"
           title="Settings & diagnostics"
@@ -331,12 +338,15 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
               : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           ].join(' ')}
         >
-          <Settings2 className="h-3.5 w-3.5" aria-hidden />
+          <Settings2 className="h-5 w-5" aria-hidden />
         </button>
       </div>
 
       {newCollectionOpen && (
-        <form onSubmit={(e) => void submitNewCollection(e)} className="flex gap-1 border-b border-border p-2">
+        <form
+          onSubmit={(e) => void submitNewCollection(e)}
+          className="flex gap-1 border-b border-border p-2"
+        >
           <input
             type="text"
             autoFocus

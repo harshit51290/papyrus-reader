@@ -95,10 +95,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
+      # The runner image already carries the Android SDK, so install the
+      # exact packages with its sdkmanager directly. (The setup-android
+      # action bundles a cmdline-tools whose sdkmanager fails here.)
       - name: Install Android SDK packages and NDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(ls "${SDK_ROOT}"/cmdline-tools/*/bin/sdkmanager | head -n 1)"
+          yes | "${SDKMANAGER}" --licenses >/dev/null 2>&1 || true
+          "${SDKMANAGER}" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;27.0.12077973"
 
       - uses: dtolnay/rust-toolchain@stable
         with:

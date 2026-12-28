@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   AlignJustify,
@@ -46,7 +46,11 @@ import { useAppearance } from '@/store/appearance';
 import { useAccessibility } from '@/store/accessibility';
 import { useAnnotations } from '@/store/annotations';
 import { useBookmarks } from '@/store/bookmarks';
-import { PdfViewer } from '@/components/PdfViewer';
+// The PDF engine is the heaviest chunk in the app; it loads when a
+// document opens, not when the library does.
+const PdfViewer = lazy(() =>
+  import('@/components/PdfViewer').then((m) => ({ default: m.PdfViewer })),
+);
 import { OutlinePanel } from '@/components/OutlinePanel';
 import { SelectionToolbar } from '@/components/SelectionToolbar';
 import { AnnotationPanel } from '@/components/AnnotationPanel';
@@ -2104,37 +2108,39 @@ export function ReaderSurface() {
               reducedMotion={reducedMotion}
               pageKey={page}
             >
-              <PdfViewer
-                source={source}
-                page={page}
-                zoom={zoom}
-                layout={layout}
-                rotation={rotation}
-                autoRotate={autoRotate}
-                fitMode={fitMode}
-                thumbnailsOpen={thumbnailsOpen}
-                minimapOpen={minimapOpen}
-                thumbnailWidth={thumbnailWidth}
-                tint={tint}
-                annotationsByPage={annotationsByPageMap}
-                annotationCountsByPage={annotationsByPage}
-                bookmarkCountsByPage={bookmarksByPage}
-                highlightsByPage={marksByPage}
-                wordHighlightsByPage={wordMarksByPage}
-                focusParagraphByPage={focusParagraphsByPage}
-                onTextMap={handleTextMap}
-                selectedAnnotationId={selectedAnnotationId}
-                onToggleThumbnails={toggleThumbnails}
-                onThumbnailResize={setThumbnailWidth}
-                onZoomResolved={handleZoomResolved}
-                onLoaded={handleLoaded}
-                pageGapPx={marginGapPx}
-                onTextExtracted={handleText}
-                onPageVisible={handlePageVisible}
-                onNavigatePage={setPage}
-                onOpenPageFromOverview={openPageFromOverview}
-                onLeaveOverview={leaveOverview}
-              />
+              <Suspense fallback={null}>
+                <PdfViewer
+                  source={source}
+                  page={page}
+                  zoom={zoom}
+                  layout={layout}
+                  rotation={rotation}
+                  autoRotate={autoRotate}
+                  fitMode={fitMode}
+                  thumbnailsOpen={thumbnailsOpen}
+                  minimapOpen={minimapOpen}
+                  thumbnailWidth={thumbnailWidth}
+                  tint={tint}
+                  annotationsByPage={annotationsByPageMap}
+                  annotationCountsByPage={annotationsByPage}
+                  bookmarkCountsByPage={bookmarksByPage}
+                  highlightsByPage={marksByPage}
+                  wordHighlightsByPage={wordMarksByPage}
+                  focusParagraphByPage={focusParagraphsByPage}
+                  onTextMap={handleTextMap}
+                  selectedAnnotationId={selectedAnnotationId}
+                  onToggleThumbnails={toggleThumbnails}
+                  onThumbnailResize={setThumbnailWidth}
+                  onZoomResolved={handleZoomResolved}
+                  onLoaded={handleLoaded}
+                  pageGapPx={marginGapPx}
+                  onTextExtracted={handleText}
+                  onPageVisible={handlePageVisible}
+                  onNavigatePage={setPage}
+                  onOpenPageFromOverview={openPageFromOverview}
+                  onLeaveOverview={leaveOverview}
+                />
+              </Suspense>
             </PageTransition>
           </div>
         </div>

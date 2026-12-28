@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Toaster, toast } from 'react-hot-toast';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { Menu, PanelLeftOpen, X } from 'lucide-react';
@@ -9,16 +9,31 @@ import { ContextPanel } from '@/components/ContextPanel';
 import { CommandPalette } from '@/components/CommandPalette';
 import { AudioDock } from '@/components/AudioDock';
 import { RsvpOverlay } from '@/components/RsvpOverlay';
-import { NotesPanel } from '@/components/NotesPanel';
-import { AccessibilityPanel } from '@/components/AccessibilityPanel';
-import { SystemPanel } from '@/components/SystemPanel';
 import { WelcomeScreen } from '@/components/WelcomeScreen';
-import { ExportPanel } from '@/components/ExportPanel';
 import { ChromeReveal } from '@/components/StatusBar';
 import { RecentFiles } from '@/components/RecentFiles';
 import { UpdateDialog } from '@/components/UpdateDialog';
-import { AnalysisPanel } from '@/components/AnalysisPanel';
-import { ExportFormatsPanel } from '@/components/ExportFormatsPanel';
+
+// Heavy panels load on first open, not at startup: the shell and the
+// reader stay lean, and a panel's code costs nothing until asked for.
+const NotesPanel = lazy(() =>
+  import('@/components/NotesPanel').then((m) => ({ default: m.NotesPanel })),
+);
+const AccessibilityPanel = lazy(() =>
+  import('@/components/AccessibilityPanel').then((m) => ({ default: m.AccessibilityPanel })),
+);
+const SystemPanel = lazy(() =>
+  import('@/components/SystemPanel').then((m) => ({ default: m.SystemPanel })),
+);
+const ExportPanel = lazy(() =>
+  import('@/components/ExportPanel').then((m) => ({ default: m.ExportPanel })),
+);
+const AnalysisPanel = lazy(() =>
+  import('@/components/AnalysisPanel').then((m) => ({ default: m.AnalysisPanel })),
+);
+const ExportFormatsPanel = lazy(() =>
+  import('@/components/ExportFormatsPanel').then((m) => ({ default: m.ExportFormatsPanel })),
+);
 import { useLayoutMode } from '@/lib/mobileLayout';
 import { useAutoUpdate } from '@/lib/autoUpdate';
 import { looksLikePdf } from '@/lib/pdf';
@@ -334,37 +349,45 @@ export default function App() {
         {contextPanelOpen && <ContextPanel />}
 
         {notesOpen && (
+          <Suspense fallback={null}>
           <NotesPanel
             documentId={openDocument?.id ?? ''}
             pageNumber={page}
             onClose={() => setNotesOpen(false)}
           />
+          </Suspense>
         )}
 
         {analysisPanelOpen && openDocument && (
+          <Suspense fallback={null}>
           <AnalysisPanel
             documentId={openDocument.id}
             onNavigate={(target) => useReader.getState().setPage(target)}
             onClose={() => setAnalysisPanelOpen(false)}
           />
+          </Suspense>
         )}
 
         {exportFormatsOpen && openDocument && (
+          <Suspense fallback={null}>
           <ExportFormatsPanel
             open
             documentId={openDocument.id}
             documentTitle={openDocument.title}
             onClose={() => setExportFormatsOpen(false)}
           />
+          </Suspense>
         )}
 
         {exportPanelOpen && openDocument && (
+          <Suspense fallback={null}>
           <ExportPanel
             open
             documentId={openDocument.id}
             documentTitle={openDocument.title}
             onClose={() => setExportPanelOpen(false)}
           />
+          </Suspense>
         )}
 
         {accessibilityPanelOpen && (
@@ -384,7 +407,7 @@ export default function App() {
               </button>
             </div>
             <div className="scrollbar-slim flex-1 overflow-y-auto p-4">
-              <AccessibilityPanel />
+              <Suspense fallback={null}><AccessibilityPanel /></Suspense>
             </div>
           </aside>
         )}
@@ -406,7 +429,7 @@ export default function App() {
               </button>
             </div>
             <div className="scrollbar-slim flex-1 overflow-y-auto p-4">
-              <SystemPanel />
+              <Suspense fallback={null}><SystemPanel /></Suspense>
             </div>
           </aside>
         )}

@@ -208,7 +208,7 @@ export function StudyDashboard() {
                   stroke="currentColor"
                   strokeWidth="8"
                   strokeLinecap="round"
-                  className="text-accent motion-safe:transition-all motion-safe:duration-500"
+                  className="text-accent motion-safe:transition-[opacity,transform] motion-safe:duration-500"
                   strokeDasharray={RING_CIRCUMFERENCE}
                   strokeDashoffset={RING_CIRCUMFERENCE * (1 - ringFraction)}
                   transform="rotate(-90 36 36)"

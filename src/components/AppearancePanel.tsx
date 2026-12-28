@@ -91,7 +91,7 @@ function ThemeSection() {
               onClick={() => setTheme(candidate.name)}
               aria-pressed={active}
               className={[
-                'group relative flex flex-col gap-2 rounded-lg border bg-background/50 p-2 text-left transition-all',
+                'group relative flex flex-col gap-2 rounded-lg border bg-background/50 p-2 text-left transition-colors',
                 active
                   ? 'border-accent bg-accent/5 ring-1 ring-accent shadow-sm'
                   : 'border-border hover:border-muted-foreground/45 hover:bg-muted/30',
@@ -683,7 +683,7 @@ function RadioGroup<T extends string>({
             aria-checked={value === choice.value}
             onClick={() => onChange(choice.value)}
             className={[
-              'rounded-md px-2.5 py-1 text-xs font-medium transition-all',
+              'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
               value === choice.value
                 ? 'bg-accent text-accent-foreground shadow-sm'
                 : 'text-muted-foreground hover:bg-surface/70 hover:text-foreground',

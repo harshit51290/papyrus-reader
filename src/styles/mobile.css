@@ -38,8 +38,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 44px;
+    min-height: 44px;
     flex: 0 0 auto;
     border-radius: 8px;
     padding: 6px;
@@ -64,7 +64,9 @@
     transform: translateX(-105%);
     visibility: hidden;
     pointer-events: none;
-    transition: transform 180ms ease, visibility 180ms ease;
+    transition:
+      transform 180ms ease,
+      visibility 180ms ease;
     box-shadow: 12px 0 40px rgb(0 0 0 / 0.35);
   }
 
@@ -77,6 +79,12 @@
   .app-shell main {
     width: 100%;
     min-width: 0;
+  }
+
+  /* A full-width panel sheet covers the page; the library toggle
+     would only sit on top of its title, so hide it while one is open. */
+  .app-shell:has(aside.panel-surface) .mobile-library-toggle {
+    visibility: hidden;
   }
 
   /* Side panels and notes become full-width sheets on phones. */

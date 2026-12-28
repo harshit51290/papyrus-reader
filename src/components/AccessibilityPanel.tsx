@@ -68,7 +68,7 @@ function Switch({
       >
         <span
           className={[
-            'absolute top-0.5 h-3.5 w-3.5 rounded-full bg-elevated transition-all',
+            'absolute top-0.5 h-3.5 w-3.5 rounded-full bg-elevated transition-transform',
             checked ? 'left-[18px]' : 'left-0.5',
           ].join(' ')}
         />

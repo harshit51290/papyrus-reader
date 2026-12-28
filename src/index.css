@@ -447,9 +447,68 @@
    Wrap scrollbar-width/scrollbar-color inside @supports not selector() so
    Chromium 121+ keeps rounded pill ::-webkit-scrollbar thumbs instead of
    reverting to blocky arrowed OS scrollbars. */
+/* Auto-hide: the gutter always reserves the bar's space (no layout
+   shift), but the bar itself only takes width while its pane is
+   scrolling (see scrollbarAutoHide.ts). Chrome's customizable
+   scrollbars ignore thumb opacity, so width is the reliable switch. */
+* {
+  scrollbar-gutter: stable;
+}
+
 ::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.scrollbar-scrolling::-webkit-scrollbar {
+  display: block;
   width: var(--scrollbar-size, 10px);
   height: var(--scrollbar-size, 10px);
+}
+
+[data-scrollbar='thin']::-webkit-scrollbar {
+  display: block;
+  width: var(--scrollbar-size, 6px);
+  height: var(--scrollbar-size, 6px);
+}
+
+/* Chrome's customizable scrollbars (the ::scrollbar family) ignore the
+   ::-webkit-scrollbar rules above, so mirror them here. */
+::scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.scrollbar-scrolling::scrollbar {
+  display: block;
+  width: var(--scrollbar-size, 10px);
+  height: var(--scrollbar-size, 10px);
+}
+
+[data-scrollbar='thin']::scrollbar {
+  display: block;
+  width: var(--scrollbar-size, 6px);
+  height: var(--scrollbar-size, 6px);
+}
+
+::scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border: var(--scrollbar-inset, 2px) solid transparent;
+  background-clip: content-box;
+  border-radius: 9999px;
+  min-height: 28px;
+  min-width: 28px;
+}
+
+::scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+::scrollbar-track {
+  background: transparent;
+  border: none;
 }
 
 ::-webkit-scrollbar-track {
@@ -472,10 +531,12 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--scrollbar-thumb-hover);
+  opacity: 1;
 }
 
 ::-webkit-scrollbar-thumb:active {
   background-color: var(--scrollbar-thumb-active);
+  opacity: 1;
 }
 
 ::-webkit-scrollbar-button {
@@ -547,6 +608,22 @@ input[type='range']::-moz-range-thumb,
   gap: 0.25rem;
 }
 
+/* Toolbar buttons and icons, sized up so they are easy to see and tap:
+   20px icons in at-least-38px buttons, everywhere in the reader bar. */
+.toolbar-scroll button {
+  min-height: 38px;
+}
+
+.toolbar-scroll button svg,
+aside[aria-label='Library'] button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.app-shell [aria-label='Read aloud'] button {
+  min-height: 38px;
+}
+
 .toolbar-group-label {
   display: inline-flex;
   align-items: center;
@@ -593,7 +670,38 @@ input[type='range']::-moz-range-thumb,
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .scrollbar-scrolling {
     scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  [data-scrollbar='thin'],
+  [data-scrollbar='thin'] * {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
+/* Web Interface Guidelines touches: no double-tap zoom delay, dialogs
+   keep scroll inside themselves, headings balance instead of widowing. */
+body {
+  touch-action: manipulation;
+}
+
+[role='dialog'] {
+  overscroll-behavior: contain;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+}
+
+/* Phones: side panels already become full-width sheets in
+   styles/mobile.css. Here, leave room for the floating library
+   toggle so it never sits on top of the reader toolbar buttons. */
+@media (max-width: 767px) {
+  .app-compact .toolbar-scroll {
+    padding-left: 3.25rem;
   }
 }
 
