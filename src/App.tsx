@@ -25,6 +25,9 @@ const AccessibilityPanel = lazy(() =>
 const SystemPanel = lazy(() =>
   import('@/components/SystemPanel').then((m) => ({ default: m.SystemPanel })),
 );
+const SettingsPage = lazy(() =>
+  import('@/components/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 const ExportPanel = lazy(() =>
   import('@/components/ExportPanel').then((m) => ({ default: m.ExportPanel })),
 );
@@ -68,6 +71,9 @@ export default function App() {
   const setAccessibilityPanelOpen = usePrefs((s) => s.setAccessibilityPanelOpen);
   const systemPanelOpen = usePrefs((s) => s.systemPanelOpen);
   const setSystemPanelOpen = usePrefs((s) => s.setSystemPanelOpen);
+  const settingsPageOpen = usePrefs((s) => s.settingsPageOpen);
+  const setSettingsPageOpen = usePrefs((s) => s.setSettingsPageOpen);
+  const setSettingsSection = usePrefs((s) => s.setSettingsSection);
   const hasSeenWelcome = usePrefs((s) => s.hasSeenWelcome);
   const setHasSeenWelcome = usePrefs((s) => s.setHasSeenWelcome);
   const exportPanelOpen = usePrefs((s) => s.exportPanelOpen);
@@ -184,6 +190,13 @@ export default function App() {
       ) {
         return;
       }
+      if (settingsPageOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setSettingsSection('home');
+        setSettingsPageOpen(false);
+        return;
+      }
       if (compact && mobileSidebarOpen) {
         event.preventDefault();
         event.stopPropagation();
@@ -225,6 +238,9 @@ export default function App() {
   }, [
     compact,
     mobileSidebarOpen,
+    settingsPageOpen,
+    setSettingsPageOpen,
+    setSettingsSection,
     hasSeenWelcome,
     notesOpen,
     analysisPanelOpen,
@@ -350,43 +366,43 @@ export default function App() {
 
         {notesOpen && (
           <Suspense fallback={null}>
-          <NotesPanel
-            documentId={openDocument?.id ?? ''}
-            pageNumber={page}
-            onClose={() => setNotesOpen(false)}
-          />
+            <NotesPanel
+              documentId={openDocument?.id ?? ''}
+              pageNumber={page}
+              onClose={() => setNotesOpen(false)}
+            />
           </Suspense>
         )}
 
         {analysisPanelOpen && openDocument && (
           <Suspense fallback={null}>
-          <AnalysisPanel
-            documentId={openDocument.id}
-            onNavigate={(target) => useReader.getState().setPage(target)}
-            onClose={() => setAnalysisPanelOpen(false)}
-          />
+            <AnalysisPanel
+              documentId={openDocument.id}
+              onNavigate={(target) => useReader.getState().setPage(target)}
+              onClose={() => setAnalysisPanelOpen(false)}
+            />
           </Suspense>
         )}
 
         {exportFormatsOpen && openDocument && (
           <Suspense fallback={null}>
-          <ExportFormatsPanel
-            open
-            documentId={openDocument.id}
-            documentTitle={openDocument.title}
-            onClose={() => setExportFormatsOpen(false)}
-          />
+            <ExportFormatsPanel
+              open
+              documentId={openDocument.id}
+              documentTitle={openDocument.title}
+              onClose={() => setExportFormatsOpen(false)}
+            />
           </Suspense>
         )}
 
         {exportPanelOpen && openDocument && (
           <Suspense fallback={null}>
-          <ExportPanel
-            open
-            documentId={openDocument.id}
-            documentTitle={openDocument.title}
-            onClose={() => setExportPanelOpen(false)}
-          />
+            <ExportPanel
+              open
+              documentId={openDocument.id}
+              documentTitle={openDocument.title}
+              onClose={() => setExportPanelOpen(false)}
+            />
           </Suspense>
         )}
 
@@ -407,7 +423,9 @@ export default function App() {
               </button>
             </div>
             <div className="scrollbar-slim flex-1 overflow-y-auto p-4">
-              <Suspense fallback={null}><AccessibilityPanel /></Suspense>
+              <Suspense fallback={null}>
+                <AccessibilityPanel />
+              </Suspense>
             </div>
           </aside>
         )}
@@ -429,7 +447,9 @@ export default function App() {
               </button>
             </div>
             <div className="scrollbar-slim flex-1 overflow-y-auto p-4">
-              <Suspense fallback={null}><SystemPanel /></Suspense>
+              <Suspense fallback={null}>
+                <SystemPanel />
+              </Suspense>
             </div>
           </aside>
         )}
@@ -437,6 +457,14 @@ export default function App() {
 
       {/* Closeable bottom audio dock */}
       <AudioDock />
+
+      {settingsPageOpen && (
+        <div className="absolute inset-0 z-[60] bg-background" role="dialog" aria-label="Settings">
+          <Suspense fallback={null}>
+            <SettingsPage />
+          </Suspense>
+        </div>
+      )}
 
       {!hasSeenWelcome && (
         <div className="absolute inset-0 z-50 bg-background">

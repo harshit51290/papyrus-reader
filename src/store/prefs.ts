@@ -48,6 +48,9 @@ export { THEME_LABELS };
 
 export type Density = 'compact' | 'comfortable' | 'spacious';
 
+/** The sub-pages of the settings page, one concern each. */
+export type SettingsSection = 'home' | 'reading' | 'panels' | 'statistics' | 'system';
+
 interface PrefsState {
   /**
    * The page transition the reader chose (features 30-34).
@@ -169,6 +172,18 @@ interface PrefsState {
    * numbers visible should not have to re-open them every session.
    */
   systemPanelOpen: boolean;
+
+  /**
+   * Whether the full-screen settings page is open.
+   *
+   * Transient, unlike the panel switches above: a page is a place the
+   * reader visits, not a view they keep open, so reopening the app must
+   * land back in the library, not inside settings.
+   */
+  settingsPageOpen: boolean;
+
+  /** Which settings sub-page is showing. Transient, like its switch. */
+  settingsSection: SettingsSection;
 
   /**
    * Whether the document-analysis panel is open.
@@ -361,6 +376,8 @@ interface PrefsState {
   setStudyPanelOpen: (open: boolean) => void;
   setAccessibilityPanelOpen: (open: boolean) => void;
   setSystemPanelOpen: (open: boolean) => void;
+  setSettingsPageOpen: (open: boolean) => void;
+  setSettingsSection: (section: SettingsSection) => void;
   setAnalysisPanelOpen: (open: boolean) => void;
   setNarrationOverlayOpen: (open: boolean) => void;
   setExportFormatsOpen: (open: boolean) => void;
@@ -433,6 +450,8 @@ export const usePrefs = create<PrefsState>()(
       studyPanelOpen: false,
       accessibilityPanelOpen: false,
       systemPanelOpen: false,
+      settingsPageOpen: false,
+      settingsSection: 'home',
       analysisPanelOpen: false,
       narrationOverlayOpen: false,
       exportFormatsOpen: false,
@@ -470,7 +489,9 @@ export const usePrefs = create<PrefsState>()(
       setContextPanelOpen: (contextPanelOpen) => set({ contextPanelOpen }),
       setReducedMotion: (reducedMotion) => set({ reducedMotion }),
       setReadingFontSize: (size) =>
-        set({ readingFontSize: clampNum(size, FONT_SIZE_MIN, FONT_SIZE_MAX, get().readingFontSize) }),
+        set({
+          readingFontSize: clampNum(size, FONT_SIZE_MIN, FONT_SIZE_MAX, get().readingFontSize),
+        }),
       setThumbnailsOpen: (thumbnailsOpen) => set({ thumbnailsOpen }),
       toggleThumbnails: () => set({ thumbnailsOpen: !get().thumbnailsOpen }),
       setThumbnailWidth: (thumbnailWidth) =>
@@ -490,6 +511,8 @@ export const usePrefs = create<PrefsState>()(
       setStudyPanelOpen: (studyPanelOpen) => set({ studyPanelOpen }),
       setAccessibilityPanelOpen: (accessibilityPanelOpen) => set({ accessibilityPanelOpen }),
       setSystemPanelOpen: (systemPanelOpen) => set({ systemPanelOpen }),
+      setSettingsPageOpen: (settingsPageOpen) => set({ settingsPageOpen }),
+      setSettingsSection: (settingsSection) => set({ settingsSection }),
       setAnalysisPanelOpen: (analysisPanelOpen) => set({ analysisPanelOpen }),
       setNarrationOverlayOpen: (narrationOverlayOpen) => set({ narrationOverlayOpen }),
       setExportFormatsOpen: (exportFormatsOpen) => set({ exportFormatsOpen }),
@@ -514,6 +537,9 @@ export const usePrefs = create<PrefsState>()(
         const rest: Partial<PrefsState> = { ...state };
         // Fullscreen narration overlay is transient; never reopen straight into it.
         delete rest.narrationOverlayOpen;
+        // The settings page is transient for the same reason.
+        delete rest.settingsPageOpen;
+        delete rest.settingsSection;
         return rest;
       },
       merge: (persisted, current) => {
@@ -523,7 +549,14 @@ export const usePrefs = create<PrefsState>()(
           ...current,
           ...p,
           narrationOverlayOpen: false,
-          sidebarWidth: clampNum(Number(p.sidebarWidth), SIDEBAR_MIN, SIDEBAR_MAX, current.sidebarWidth),
+          settingsPageOpen: false,
+          settingsSection: 'home',
+          sidebarWidth: clampNum(
+            Number(p.sidebarWidth),
+            SIDEBAR_MIN,
+            SIDEBAR_MAX,
+            current.sidebarWidth,
+          ),
           thumbnailWidth: clampNum(
             Number(p.thumbnailWidth),
             THUMBNAIL_WIDTH_MIN,
@@ -539,7 +572,13 @@ export const usePrefs = create<PrefsState>()(
           bionicIntensity: clampNum(Number(p.bionicIntensity), 0, 1, current.bionicIntensity),
           rsvpWpm: clampNum(Number(p.rsvpWpm), 60, 1200, current.rsvpWpm, true),
           rsvpChunkSize: clampNum(Number(p.rsvpChunkSize), 1, 3, current.rsvpChunkSize, true),
-          readingSpeedWpm: clampNum(Number(p.readingSpeedWpm), 60, 1200, current.readingSpeedWpm, true),
+          readingSpeedWpm: clampNum(
+            Number(p.readingSpeedWpm),
+            60,
+            1200,
+            current.readingSpeedWpm,
+            true,
+          ),
           pageTint: p.pageTint !== undefined ? normalizeTint(p.pageTint) : current.pageTint,
           typography: p.typography ? clampTypography(p.typography) : current.typography,
           transition: p.transition

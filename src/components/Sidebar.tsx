@@ -26,6 +26,7 @@ import {
 import { looksLikePdf } from '@/lib/pdf';
 import { makeBrowserDocument } from '@/lib/browserDoc';
 import { SIDEBAR_MAX, SIDEBAR_MIN, usePrefs } from '@/store/prefs';
+import { useCompactLayout } from '@/lib/mobileLayout';
 
 export interface SidebarProps {
   /** Called on compact/mobile layouts when the reader picks a document or taps close. */
@@ -46,6 +47,10 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
   const setAccessibilityPanelOpen = usePrefs((s) => s.setAccessibilityPanelOpen);
   const systemPanelOpen = usePrefs((s) => s.systemPanelOpen);
   const setSystemPanelOpen = usePrefs((s) => s.setSystemPanelOpen);
+  const settingsPageOpen = usePrefs((s) => s.settingsPageOpen);
+  const setSettingsPageOpen = usePrefs((s) => s.setSettingsPageOpen);
+  const setSettingsSection = usePrefs((s) => s.setSettingsSection);
+  const compact = useCompactLayout();
   const sidebarPosition = useAppearance((s) => s.sidebarPosition);
 
   const documents = useLibrary((s) => s.documents);
@@ -72,6 +77,14 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
   const togglePanel = (open: boolean, setOpen: (value: boolean) => void) => {
     setOpen(!open);
     if (!open) onRequestClose?.();
+  };
+
+  // On a phone the gear opens the settings page (one place per concern);
+  // on desktop it still toggles the system side panel.
+  const openSettings = () => {
+    setSettingsSection('home');
+    setSettingsPageOpen(true);
+    onRequestClose?.();
   };
 
   useEffect(() => {
@@ -327,13 +340,15 @@ export function Sidebar({ onRequestClose }: SidebarProps) {
         </button>
         <button
           type="button"
-          onClick={() => togglePanel(systemPanelOpen, setSystemPanelOpen)}
-          aria-pressed={systemPanelOpen}
-          aria-label="Toggle system and diagnostics panel"
-          title="Settings & diagnostics"
+          onClick={() =>
+            compact ? openSettings() : togglePanel(systemPanelOpen, setSystemPanelOpen)
+          }
+          aria-pressed={compact ? settingsPageOpen : systemPanelOpen}
+          aria-label={compact ? 'Open settings' : 'Toggle system and diagnostics panel'}
+          title={compact ? 'Settings' : 'Settings & diagnostics'}
           className={[
             'flex-1 rounded-md p-1.5 flex justify-center transition-colors',
-            systemPanelOpen
+            (compact ? settingsPageOpen : systemPanelOpen)
               ? 'bg-accent/15 text-accent'
               : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           ].join(' ')}

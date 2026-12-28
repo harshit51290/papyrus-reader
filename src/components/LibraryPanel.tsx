@@ -17,6 +17,8 @@ import { readFile } from '@tauri-apps/plugin-fs';
 import toast from 'react-hot-toast';
 import { useDebounced } from '@/lib/useDebounced';
 import { useLibrary, type LibrarySortField } from '@/store/library';
+import { usePrefs } from '@/store/prefs';
+import { useCompactLayout } from '@/lib/mobileLayout';
 import { useReader } from '@/store/reader';
 import { readPdfOutline, fileUrl } from '@/lib/api';
 import type { Document } from '@/lib/api';
@@ -108,6 +110,9 @@ export function LibraryPanel() {
   const [section, setSection] = useState<PanelSection>('library');
   const [query, setQuery] = useState('');
   const [showStats, setShowStats] = useState(false);
+  const compact = useCompactLayout();
+  const setSettingsSection = usePrefs((s) => s.setSettingsSection);
+  const setSettingsPageOpen = usePrefs((s) => s.setSettingsPageOpen);
   const [newCollection, setNewCollection] = useState('');
   const [newTag, setNewTag] = useState('');
   const [batchTagName, setBatchTagName] = useState('');
@@ -379,85 +384,89 @@ export function LibraryPanel() {
                   <X className="h-3.5 w-3.5" aria-hidden />
                 </button>
               </div>
-              <CollectionTree nodes={collections} onSelect={applyFilter} isActive={isFilterActive} />
-            <div className="mt-2 flex items-center gap-1 px-2">
-              <input
-                value={newCollection}
-                onChange={(event) => setNewCollection(event.target.value)}
-                aria-label="New collection name"
-                placeholder="New collection"
-                className="w-full rounded-md border border-border bg-background px-1 py-0.5 text-xs outline-none"
+              <CollectionTree
+                nodes={collections}
+                onSelect={applyFilter}
+                isActive={isFilterActive}
               />
-              <button
-                type="button"
-                aria-label="Create a collection"
-                disabled={newCollection.trim() === ''}
-                onClick={() => {
-                  void createCollection(newCollection.trim());
-                  setNewCollection('');
-                }}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-              >
-                <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
-              </button>
-            </div>
+              <div className="mt-2 flex items-center gap-1 px-2">
+                <input
+                  value={newCollection}
+                  onChange={(event) => setNewCollection(event.target.value)}
+                  aria-label="New collection name"
+                  placeholder="New collection"
+                  className="w-full rounded-md border border-border bg-background px-1 py-0.5 text-xs outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label="Create a collection"
+                  disabled={newCollection.trim() === ''}
+                  onClick={() => {
+                    void createCollection(newCollection.trim());
+                    setNewCollection('');
+                  }}
+                  className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
+                </button>
+              </div>
 
-            <h2 className="mt-4 px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              Tags
-            </h2>
-            <ul className="space-y-0.5">
-              {tags.map((tag) => {
-                const filter: LibraryFilter = { kind: 'tag', value: tag.id };
-                const active = isFilterActive(filter);
-                return (
-                  <li key={tag.id}>
-                    <button
-                      type="button"
-                      onClick={() => applyFilter(filter)}
-                      aria-pressed={active}
-                      className={[
-                        'flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs',
-                        active
-                          ? 'bg-accent/15 text-accent'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                      ].join(' ')}
-                    >
-                      <span
-                        aria-hidden
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: tag.color }}
-                      />
-                      <span className="truncate">{tag.name}</span>
-                      <span className="ml-auto tabular-nums text-[11px]">
-                        {tag.document_count ?? 0} books
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="mt-2 flex items-center gap-1 px-2">
-              <input
-                value={newTag}
-                onChange={(event) => setNewTag(event.target.value)}
-                aria-label="New tag name"
-                placeholder="New tag"
-                className="w-full rounded-md border border-border bg-background px-1 py-0.5 text-xs outline-none"
-              />
-              <button
-                type="button"
-                aria-label="Create a tag"
-                disabled={newTag.trim() === ''}
-                onClick={() => {
-                  void createTag(newTag.trim());
-                  setNewTag('');
-                }}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-              >
-                <TagIcon className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
-              </button>
-            </div>
-          </nav>
+              <h2 className="mt-4 px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                Tags
+              </h2>
+              <ul className="space-y-0.5">
+                {tags.map((tag) => {
+                  const filter: LibraryFilter = { kind: 'tag', value: tag.id };
+                  const active = isFilterActive(filter);
+                  return (
+                    <li key={tag.id}>
+                      <button
+                        type="button"
+                        onClick={() => applyFilter(filter)}
+                        aria-pressed={active}
+                        className={[
+                          'flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs',
+                          active
+                            ? 'bg-accent/15 text-accent'
+                            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                        ].join(' ')}
+                      >
+                        <span
+                          aria-hidden
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: tag.color }}
+                        />
+                        <span className="truncate">{tag.name}</span>
+                        <span className="ml-auto tabular-nums text-[11px]">
+                          {tag.document_count ?? 0} books
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="mt-2 flex items-center gap-1 px-2">
+                <input
+                  value={newTag}
+                  onChange={(event) => setNewTag(event.target.value)}
+                  aria-label="New tag name"
+                  placeholder="New tag"
+                  className="w-full rounded-md border border-border bg-background px-1 py-0.5 text-xs outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label="Create a tag"
+                  disabled={newTag.trim() === ''}
+                  onClick={() => {
+                    void createTag(newTag.trim());
+                    setNewTag('');
+                  }}
+                  className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                >
+                  <TagIcon className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
+                </button>
+              </div>
+            </nav>
           )}
 
           <div className="flex min-w-0 flex-1 flex-col">
@@ -563,8 +572,8 @@ export function LibraryPanel() {
                     <p className="text-sm font-medium">Browser preview</p>
                     <p className="mt-2 text-sm text-muted-foreground">
                       Open a PDF locally with <span className="font-medium">Open PDF</span> or drag
-                      and drop a file anywhere here. The desktop app adds your saved library,
-                      search inside your books, and listening aloud.
+                      and drop a file anywhere here. The desktop app adds your saved library, search
+                      inside your books, and listening aloud.
                     </p>
                   </div>
                 ) : (
@@ -664,11 +673,20 @@ export function LibraryPanel() {
               </button>
               <button
                 type="button"
-                onClick={() => setShowStats((shown) => !shown)}
-                aria-expanded={showStats}
+                onClick={() => {
+                  // On a phone the numbers live on their own settings page,
+                  // not stacked under the book list.
+                  if (compact) {
+                    setSettingsSection('statistics');
+                    setSettingsPageOpen(true);
+                  } else {
+                    setShowStats((shown) => !shown);
+                  }
+                }}
+                aria-expanded={compact ? undefined : showStats}
                 className="ml-auto rounded-md px-1.5 py-0.5 hover:bg-muted hover:text-foreground"
               >
-                {showStats ? 'Hide statistics' : 'Statistics'}
+                {compact || !showStats ? 'Statistics' : 'Hide statistics'}
               </button>
             </footer>
 
@@ -1278,10 +1296,13 @@ function DuplicatesView({
   );
 }
 
-function Statistics({
+export function Statistics({
   goals,
   extendedStats,
+  bare = false,
 }: {
+  /** Render without the library footer's border and inner scroll box. */
+  bare?: boolean;
   goals: {
     daily_documents: number;
     daily_minutes: number;
@@ -1314,7 +1335,11 @@ function Statistics({
   return (
     <section
       aria-label="Library statistics"
-      className="max-h-64 shrink-0 overflow-y-auto border-t border-border px-3 py-2"
+      className={
+        bare
+          ? 'shrink-0 px-4 py-2'
+          : 'max-h-64 shrink-0 overflow-y-auto border-t border-border px-3 py-2'
+      }
     >
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
         <Stat label="Books" value={`${extendedStats.total_documents} books`} />
