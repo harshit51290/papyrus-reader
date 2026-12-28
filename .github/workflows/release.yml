@@ -1,0 +1,183 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (for example, v0.2.0)'
+        required: true
+        type: string
+      ci_run_id:
+        description: 'Optional passing CI run ID to package existing desktop artifacts from'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    if: ${{ github.event_name == 'push' || inputs.ci_run_id == '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-latest
+            platform: windows
+          - target: macos-latest
+            platform: macos
+          - target: ubuntu-24.04
+            platform: linux
+    runs-on: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos' && 'aarch64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Linux webview dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev patchelf
+
+      - run: npm ci
+
+      - name: Build desktop executable
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: --no-bundle
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: papyrus-${{ matrix.platform }}
+          path: |
+            src-tauri/target/release/papyrus-reader
+            src-tauri/target/release/papyrus-reader.exe
+          if-no-files-found: error
+
+  publish:
+    name: Package and publish release
+    needs: [build]
+    if: ${{ always() && (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.ci_run_id != '')) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve release tag and download artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TAG="${REF_NAME}"
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${INPUT_TAG}"
+          fi
+          echo "RELEASE_TAG=${TAG}" >> "${GITHUB_ENV}"
+
+          TARGET_RUN="${CURRENT_RUN_ID}"
+          if [ -n "${CI_RUN_ID}" ]; then
+            TARGET_RUN="${CI_RUN_ID}"
+          fi
+
+          mkdir -p dl pkg
+          gh run download "${TARGET_RUN}" \
+            -n papyrus-windows \
+            -n papyrus-macos \
+            -n papyrus-linux \
+            -D dl
+
+          chmod +x dl/papyrus-linux/papyrus-reader dl/papyrus-macos/papyrus-reader
+          tar -C dl/papyrus-linux -czf "pkg/papyrus-reader-${TAG}-linux-x64.tar.gz" papyrus-reader
+          tar -C dl/papyrus-macos -czf "pkg/papyrus-reader-${TAG}-macos-arm64.tar.gz" papyrus-reader
+          python3 - "${TAG}" <<'PY'
+          import sys, zipfile
+          tag = sys.argv[1]
+          with zipfile.ZipFile(f'pkg/papyrus-reader-{tag}-windows-x64.zip', 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+              zf.write('dl/papyrus-windows/papyrus-reader.exe', arcname='papyrus-reader.exe')
+          PY
+
+          (
+            cd pkg
+            sha256sum \
+              "papyrus-reader-${TAG}-windows-x64.zip" \
+              "papyrus-reader-${TAG}-macos-arm64.tar.gz" \
+              "papyrus-reader-${TAG}-linux-x64.tar.gz" > SHA256SUMS.txt
+          )
+          ls -lh pkg
+          cat pkg/SHA256SUMS.txt
+
+      - name: Write release notes
+        env:
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+        run: |
+          set -euo pipefail
+          RUN_LINK=""
+          if [ -n "${CI_RUN_ID}" ]; then
+            RUN_LINK="Verified CI run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}"
+          else
+            RUN_LINK="Release workflow run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          fi
+          cat > release-notes.md <<MD
+          ## Papyrus Reader ${RELEASE_TAG}
+
+          Offline-first PDF reader built with Tauri v2, Rust, React 18, PDF.js v4, and local Paradee 8M v1.2 narration.
+
+          ### Downloads
+
+          - **Windows (x86-64):** \`papyrus-reader-${RELEASE_TAG}-windows-x64.zip\`
+          - **macOS (Apple Silicon / arm64):** \`papyrus-reader-${RELEASE_TAG}-macos-arm64.tar.gz\`
+          - **Linux (x86-64, glibc / WebKit2GTK 4.1):** \`papyrus-reader-${RELEASE_TAG}-linux-x64.tar.gz\`
+          - **Checksums:** \`SHA256SUMS.txt\`
+
+          > **Note:** These CI builds are raw unsigned executables (\`tauri build --no-bundle\`). On macOS you may need \`xattr -d com.apple.quarantine ./papyrus-reader && chmod +x ./papyrus-reader\`; on Windows SmartScreen may prompt before running; on Linux ensure \`webkit2gtk-4.1\`, \`libayatana-appindicator3\`, and \`espeak-ng\` (for narration) are installed.
+
+          ### Highlights
+
+          - **18 WCAG AA themes + native \`color-scheme\`:** Added **Lucide**, **Lucide Dark**, **Nord**, **Dracula**, **Catppuccin**, **Latte**, **Rosé**, and **Sage** alongside the original 10 themes, with miniature window swatches, Light/Dark filter pills, pill toggle switches, and theme-matched native controls/scrollbars.
+          - **Cross-browser scrollbar overhaul:** Rounded pill scrollbars across Chromium/WebKit/Tauri and Firefox with working **Default / Thin / Hidden** modes, hover/active states, and fixed horizontal scrolling when zoomed in single-page and spread modes.
+          - **Closeable, responsive UI:** Collapse/reopen the library sidebar, horizontally docked right drawers on wide screens, overlay drawers on tablets (\`768px–1099px\`), full-width sheets on phones (\`<= 767px\`), aligned \`44px\` header hairlines, PWA manifest & icons, and unified \`Escape\` handling.
+          - **Paradee 8M v1.2 local TTS:** Fixed double zero-padding, cache collisions (keyed by engine + speed), playback speed scaling, and live pronunciation rules; added 4 US/UK voices (\`af_heart\`, \`am_puck\`, \`bf_isabella\`, \`bm_fable\`), \`scripts/install-paradee-pack.mjs\`, and one-click in-app install (\`Install Paradee 1.2 (8.5 MB)\`). Requires \`espeak-ng\` installed on the system; Kokoro 82M remains optional.
+          - **Security & reliability:** Fixed 69 IPC argument casing mismatches, removed UTF-8 mojibake/control characters, fixed the browser-mode PDF narration loop, added CSP & scoped Tauri capabilities, hardened ZIP/DEFLATE & path checks, and removed unused heavy frontend dependencies.
+
+          ${RUN_LINK}
+          MD
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          set -euo pipefail
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" pkg/* --clobber
+            gh release edit "${RELEASE_TAG}" --title "Papyrus Reader ${RELEASE_TAG}" --notes-file release-notes.md --latest
+          else
+            gh release create "${RELEASE_TAG}" pkg/* \
+              --title "Papyrus Reader ${RELEASE_TAG}" \
+              --notes-file release-notes.md \
+              --latest
+          fi
